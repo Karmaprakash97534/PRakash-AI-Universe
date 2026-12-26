@@ -91,4 +91,48 @@ class CopilotOAuthServiceTest {
     assertFalse(sessions.containsKey("active-session"));
   }
 
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void sessionsRemainIsolatedAndLogoutDoesNotAffectAnotherUser() throws Exception {
+    CopilotOAuthService service = new CopilotOAuthService(RestClient.builder());
+    Field field = CopilotOAuthService.class.getDeclaredField("sessions");
+    field.setAccessible(true);
+    Map<String, Object> sessions = (Map<String, Object>) field.get(service);
+    Class<?> tokenType = Class.forName("com.prakash.ai.CopilotOAuthService$UserToken");
+    var constructor = tokenType.getDeclaredConstructor(String.class, long.class);
+    constructor.setAccessible(true);
+    long expiry = 4_000_000_000L;
+    sessions.put("session-one", constructor.newInstance("token-one", expiry));
+    sessions.put("session-two", constructor.newInstance("token-two", expiry));
+
+    assertEquals("token-one", service.tokenFor("session-one"));
+    assertEquals("token-two", service.tokenFor("session-two"));
+
+    service.logout("session-one");
+
+    assertNull(service.tokenFor("session-one"));
+    assertEquals("token-two", service.tokenFor("session-two"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void oauthStateCanOnlyBeConsumedOnce() throws Exception {
+    CopilotOAuthService service = configuredService();
+    var request = service.createAuthorizationRequest();
+    Field field = CopilotOAuthService.class.getDeclaredField("pendingStates");
+    field.setAccessible(true);
+    Map<String, Long> pending = (Map<String, Long>) field.get(service);
+    pending.put(request.state(), 4_000_000_000L);
+
+    // The first callback consumes the state before attempting the remote token exchange.
+    assertThrows(RuntimeException.class,
+      () -> service.exchangeCode("test-code", request.state(), request.state()));
+    assertFalse(pending.containsKey(request.state()));
+
+    IllegalArgumentException replay = assertThrows(IllegalArgumentException.class,
+      () -> service.exchangeCode("test-code", request.state(), request.state()));
+    assertTrue(replay.getMessage().contains("invalid or expired"));
+  }
+
 }
