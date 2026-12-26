@@ -84,7 +84,7 @@ function WindowFrame({ title, children }: { title: string; children: React.React
         <button type="button" aria-label={closed ? 'Reopen ' + title : 'Close ' + title} title={closed ? 'Reopen' : 'Close'} onClick={() => update({ closed: !closed, minimized: false, maximized: false })}>{closed ? '↗' : '×'}</button>
       </div>
     </div>
-    {!closed && !minimized && <div className="window-content">{children}</div>}
+    <div className={'window-content' + (closed || minimized ? ' window-content-hidden' : '')}>{children}</div>
     {(closed || minimized) && <div className="window-restore"><span>{closed ? 'Window closed' : 'Window minimized'}</span><button type="button" onClick={() => update({ closed: false, minimized: false })}>Restore window</button></div>}
   </section>;
 }
@@ -98,7 +98,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [toolSearch, setToolSearch] = useState('');
   const [launcherSearch, setLauncherSearch] = useState('');
-  const [multiWindow, setMultiWindow] = useState(true);
+  const [multiWindow, setMultiWindow] = useState(() => { try { return window.localStorage.getItem('prakash-ai-layout') !== 'stack'; } catch { return true; } });
+  useEffect(() => { try { window.localStorage.setItem('prakash-ai-layout', multiWindow ? 'tiled' : 'stack'); } catch { /* Layout toggle remains available for this visit. */ } }, [multiWindow]);
   const launchers = [
     ['AI Studio','Provider-backed AI chat and comparison','#top'],
     ['GitHub Copilot Setup','Check secure Copilot CLI and authentication prerequisites','#copilot-setup'],
