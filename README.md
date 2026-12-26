@@ -8,7 +8,7 @@ A unified AI workspace starter that brings provider-backed chat, response compar
 - Real Ollama chat integration through `/api/chat`.
 - OpenAI-compatible chat-completions integration through `/api/chat`.
 - Compare mode that requests both configured providers and returns each result or a provider-specific error.
-- Free browser-based video editor powered by FFmpeg WebAssembly: trim clips, remove audio, resize output, and export MP4. Video processing stays on the user's device; the engine is fetched from a public CDN on first export.
+- Task Center runs up to 10 independent prompts concurrently against the selected configured AI provider, with per-task status and results (in-memory for the current page session).\n- Free browser-based video editor powered by FFmpeg WebAssembly: trim clips, remove audio, resize output, and export MP4. Video processing stays on the user's device; the engine is fetched from a public CDN on first export.
 - Technology directory covering programming, frontend/backend, DevOps, AWS/cloud, QA/testing, Linux, and authorized cybersecurity learning.
 - Docker Compose development starter.
 
@@ -29,7 +29,7 @@ For an OpenAI-compatible provider, set `OPENAI_API_KEY`, and optionally `OPENAI_
 When the backend runs inside Docker and Ollama runs on the host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Host networking details can vary by operating system. The included Compose file is a development starter, not a production deployment configuration.
 
 ## Free video editor
-Open Video Editor in the dashboard, choose a video, set trim start/end, optionally remove audio or resize, then export MP4. No paid editing API is required. Browser memory and device performance limit video size. The FFmpeg WebAssembly engine downloads from unpkg on first export.
+Open Task Center to enter one prompt per line (up to 10) and run them concurrently with your selected provider. Results remain in page memory until refresh. Open Video Editor in the dashboard, choose a video, set trim start/end, optionally remove audio or resize, then export MP4. No paid editing API is required. Browser memory and device performance limit video size. The FFmpeg WebAssembly engine downloads from unpkg on first export.
 
 ## API
 - `GET /api/health`
