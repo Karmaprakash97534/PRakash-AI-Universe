@@ -55,3 +55,11 @@ These tests are focused unit-level safeguards; they do not prove a real GitHub O
 ## Disconnect and token revocation
 
 When a user disconnects Copilot, the backend now removes the browser session from its local session map first, then attempts to revoke that individual OAuth app token through GitHub's `DELETE /applications/{client_id}/token` endpoint using OAuth app Basic Authentication. A remote revocation failure does not restore or retain the local session. Users can also review/revoke the OAuth app under GitHub Settings → Applications. This behavior follows GitHub's documented OAuth authorization endpoints: https://docs.github.com/en/rest/apps/oauth-applications.
+
+
+## Additional OAuth hardening (2026-12-27)
+
+- Removed the API controller's wildcard `Access-Control-Allow-Origin: *` annotation. The current React app uses same-origin relative API paths; if a separate frontend origin is introduced, configure a specific trusted origin and credential policy rather than restoring wildcard CORS.
+- Pending OAuth states and expired in-memory sessions are opportunistically cleaned when new authorization flows begin. Active pending-state and session maps have upper bounds to reduce unbounded memory growth.
+- Added unit tests for browser-bound OAuth state mismatch, expired state rejection, and missing OAuth credentials.
+- These are process-local safeguards only. They do not replace a distributed rate limiter, encrypted persistent storage, scheduled cleanup, or production security review.
