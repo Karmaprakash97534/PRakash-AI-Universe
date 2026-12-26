@@ -55,4 +55,40 @@ class CopilotOAuthServiceTest {
     assertFalse(service.isConfigured());
     assertThrows(IllegalStateException.class, service::createAuthorizationRequest);
   }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void expiredUserSessionIsRejectedAndRemoved() throws Exception {
+    CopilotOAuthService service = configuredService();
+    Field field = CopilotOAuthService.class.getDeclaredField("sessions");
+    field.setAccessible(true);
+    Map<String, Object> sessions = (Map<String, Object>) field.get(service);
+    Class<?> tokenType = Class.forName("com.prakash.ai.CopilotOAuthService$UserToken");
+    var constructor = tokenType.getDeclaredConstructor(String.class, long.class);
+    constructor.setAccessible(true);
+    sessions.put("expired-session", constructor.newInstance("secret-token", 1L));
+
+    assertNull(service.tokenFor("expired-session"));
+    assertFalse(sessions.containsKey("expired-session"));
+    assertFalse(service.isConnected("expired-session"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void logoutImmediatelyInvalidatesLocalSession() throws Exception {
+    CopilotOAuthService service = new CopilotOAuthService(RestClient.builder());
+    Field field = CopilotOAuthService.class.getDeclaredField("sessions");
+    field.setAccessible(true);
+    Map<String, Object> sessions = (Map<String, Object>) field.get(service);
+    Class<?> tokenType = Class.forName("com.prakash.ai.CopilotOAuthService$UserToken");
+    var constructor = tokenType.getDeclaredConstructor(String.class, long.class);
+    constructor.setAccessible(true);
+    sessions.put("active-session", constructor.newInstance("secret-token", 4_000_000_000L));
+
+    service.logout("active-session");
+
+    assertNull(service.tokenFor("active-session"));
+    assertFalse(sessions.containsKey("active-session"));
+  }
+
 }
