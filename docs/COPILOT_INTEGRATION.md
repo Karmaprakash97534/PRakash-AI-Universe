@@ -68,3 +68,8 @@ When a user disconnects Copilot, the backend now removes the browser session fro
 ## Request throttling (2026-12-27)
 
 The API now applies a process-local fixed-window limit of 30 chat requests per remote address per minute and 10 OAuth-start requests per remote address per 10 minutes. It uses the servlet connection's remote address and deliberately does not trust arbitrary `X-Forwarded-For` headers. Behind a reverse proxy, configure the framework/container's trusted-proxy handling before relying on client-IP limits. The limiter is in-memory and instance-local; use a shared distributed limiter and trusted proxy configuration for multi-instance production deployments. These limits are a basic abuse safeguard, not a substitute for a production WAF, account-level quotas, or monitoring.
+
+
+## Rate limiter implementation note (2026-12-27)
+
+The API controller now receives the rate limiter through Spring dependency injection so the application shares one limiter service across controller requests. The limiter serializes updates to its bounded in-memory key map, expires each key according to its own window, and throttles full-map cleanup to avoid scanning the entire map on every request. This remains process-local: it does not coordinate limits across multiple backend replicas and is not a replacement for Redis-backed quotas or edge protection.
