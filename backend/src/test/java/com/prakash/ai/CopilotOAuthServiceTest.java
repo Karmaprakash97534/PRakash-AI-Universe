@@ -1,0 +1,57 @@
+package com.prakash.ai;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Field;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
+
+class CopilotOAuthServiceTest {
+  private CopilotOAuthService configuredService() throws Exception {
+    CopilotOAuthService service = new CopilotOAuthService(RestClient.builder());
+    set(service, "clientId", "test-client-id");
+    set(service, "clientSecret", "test-client-secret");
+    set(service, "redirectUri", "http://localhost:8080/api/copilot/oauth/callback");
+    return service;
+  }
+
+  private void set(Object target, String name, Object value) throws Exception {
+    Field field = target.getClass().getDeclaredField(name);
+    field.setAccessible(true);
+    field.set(target, value);
+  }
+
+  @Test
+  void authorizationStateIsBoundToInitiatingBrowser() throws Exception {
+    CopilotOAuthService service = configuredService();
+    var request = service.createAuthorizationRequest();
+
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+      () -> service.exchangeCode("not-exchanged", request.state(), "different-browser-state"));
+
+    assertTrue(error.getMessage().contains("did not match"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void expiredAuthorizationStateIsRejected() throws Exception {
+    CopilotOAuthService service = configuredService();
+    var request = service.createAuthorizationRequest();
+    Field field = CopilotOAuthService.class.getDeclaredField("pendingStates");
+    field.setAccessible(true);
+    Map<String, Long> pending = (Map<String, Long>) field.get(service);
+    pending.put(request.state(), 1L);
+
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+      () -> service.exchangeCode("not-exchanged", request.state(), request.state()));
+
+    assertTrue(error.getMessage().contains("invalid or expired"));
+  }
+
+  @Test
+  void oauthMustBeConfiguredBeforeStartingAuthorization() {
+    CopilotOAuthService service = new CopilotOAuthService(RestClient.builder());
+    assertThrows(NullPointerException.class, service::isConfigured);
+  }
+}
