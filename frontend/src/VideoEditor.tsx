@@ -90,12 +90,15 @@ export default function VideoEditor() {
           const filters = ['scale=1280:720:force_original_aspect_ratio=decrease', 'pad=1280:720:(ow-iw)/2:(oh-ih)/2', 'setsar=1', 'fps=30', ...videoFilters];
           labels.push('[' + i + ':v]' + filters.join(',') + '[v' + i + ']');
         }
+        if (music) {
+          await engine.writeFile(audioInput, await fetchFile(music));
+          args.push('-stream_loop', '-1', '-i', audioInput);
+        }
         const concatInputs = allClips.map((_, i) => '[v' + i + ']').join('');
         const graph = labels.join(';') + ';' + concatInputs + 'concat=n=' + allClips.length + ':v=1:a=0[vout]';
         args.push('-filter_complex', graph, '-map', '[vout]');
         if (music) {
-          await engine.writeFile(audioInput, await fetchFile(music));
-          args.push('-stream_loop', '-1', '-i', audioInput, '-map', String(allClips.length) + ':a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
+          args.push('-map', String(allClips.length) + ':a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
         } else {
           args.push('-an');
         }
