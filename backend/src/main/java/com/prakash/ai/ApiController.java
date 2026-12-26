@@ -13,7 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "*")
 public class ApiController {
   private static final String COPILOT_SESSION_COOKIE = "PRAKASH_COPILOT_SESSION";
   private static final String COPILOT_OAUTH_STATE_COOKIE = "PRAKASH_COPILOT_OAUTH_STATE";
