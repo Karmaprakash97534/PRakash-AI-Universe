@@ -30,4 +30,4 @@ jobs:
           cache: maven
       - name: Package Spring Boot API
         working-directory: backend
-        run: mvn -B -DskipTests package
+        run: mvn -B verify
