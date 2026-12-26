@@ -78,3 +78,8 @@ The API controller now receives the rate limiter through Spring dependency injec
 ## Session lifecycle tests (2026-12-27)
 
 Added unit coverage confirming expired user sessions are rejected and removed when accessed, and logout invalidates the local session immediately even when GitHub OAuth credentials are not configured (the remote revocation request is therefore skipped). These tests cover the current in-memory lifecycle only; they do not establish persistence across restarts, encryption at rest, or multi-instance session sharing.
+
+
+## Per-user session isolation coverage (2026-12-27)
+
+Added a focused unit test that seeds two independent server-side sessions, verifies each resolves only its own token, logs out one session, and confirms the other session remains valid. This tests in-process session-map isolation; it is not a substitute for authenticated multi-user integration tests or durable encrypted storage.
