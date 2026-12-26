@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -88,7 +89,7 @@ public class CopilotOAuthService {
     // Remove local access immediately, then ask GitHub to revoke this OAuth token.
     // A remote failure must never keep the local browser session alive.
     try {
-      http.delete().uri("https://api.github.com/applications/{clientId}/token", clientId)
+      http.method(HttpMethod.DELETE).uri("https://api.github.com/applications/{clientId}/token", clientId)
         .headers(headers -> headers.setBasicAuth(clientId, clientSecret))
         .contentType(MediaType.APPLICATION_JSON)
         .body(Map.of("access_token", stored.token()))
