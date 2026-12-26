@@ -91,7 +91,7 @@ public class CopilotOAuthService {
     try {
       http.method(HttpMethod.DELETE).uri("https://api.github.com/applications/{clientId}/token", clientId)
         .headers(headers -> headers.setBasicAuth(clientId, clientSecret))
-        .contentType(MediaType.APPLICATION_JSON)
+        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
         .body(Map.of("access_token", stored.token()))
         .retrieve().toBodilessEntity();
     } catch (RuntimeException ignored) {
