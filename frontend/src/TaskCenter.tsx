@@ -26,6 +26,9 @@ export default function TaskCenter() {
   const [filter, setFilter] = useState<'All' | TaskStatus>('All');
   const [batchProgress, setBatchProgress] = useState({ total: 0, finished: 0 });
   const controllers = useRef(new Map<number, AbortController>());
+  const pausedRef = useRef(false);
+  const resumeWaiters = useRef<Array<() => void>>([]);
+  const [paused, setPaused] = useState(false);
   const progressPercent = batchProgress.total ? Math.round(batchProgress.finished / batchProgress.total * 100) : 0;
   const visibleTasks = tasks.filter(task => filter === 'All' || task.status === filter);
 
@@ -46,6 +49,23 @@ export default function TaskCenter() {
     return data.answer ?? data.message ?? 'No text response.';
   }
 
+  function pauseBatch() {
+    pausedRef.current = true;
+    setPaused(true);
+    setNotice('Batch paused. Running requests will finish; queued tasks will wait.');
+  }
+
+  function resumeBatch() {
+    pausedRef.current = false;
+    setPaused(false);
+    resumeWaiters.current.splice(0).forEach(resolve => resolve());
+    setNotice('Batch resumed.');
+  }
+
+  async function waitWhilePaused() {
+    while (pausedRef.current) await new Promise<void>(resolve => resumeWaiters.current.push(resolve));
+  }
+
   async function runTasks() {
     const prompts = draft.split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
     if (!prompts.length || busy) return;
@@ -57,10 +77,14 @@ export default function TaskCenter() {
     setDraft('');
     setNotice('');
     setBusy(true);
+    pausedRef.current = false;
+    setPaused(false);
     setBatchProgress({ total: batch.length, finished: 0 });
     let nextIndex = 0;
     async function worker() {
       while (nextIndex < batch.length) {
+        await waitWhilePaused();
+        if (nextIndex >= batch.length) break;
         const task = batch[nextIndex++];
         const controller = new AbortController();
         controllers.current.set(task.id, controller);
@@ -79,6 +103,8 @@ export default function TaskCenter() {
       }
     }
     await Promise.all(Array.from({ length: Math.min(3, batch.length) }, () => worker()));
+    pausedRef.current = false;
+    setPaused(false);
     setBusy(false);
   }
 
@@ -158,7 +184,7 @@ export default function TaskCenter() {
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
       <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\nCreate 5 Selenium test cases for login\nReview this REST API design'} rows={5} disabled={busy}/></label>
-      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><label className="clear-tasks task-import-label">Import JSON<input type="file" accept="application/json,.json" onChange={event => { void importHistory(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={busy} /></label> <button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={exportCsv} disabled={tasks.length === 0}>Export CSV</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
+      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><label className="clear-tasks task-import-label">Import JSON<input type="file" accept="application/json,.json" onChange={event => { void importHistory(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={busy} /></label> <button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={exportCsv} disabled={tasks.length === 0}>Export CSV</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> {busy && <button className="clear-tasks" type="button" onClick={paused ? resumeBatch : pauseBatch}>{paused ? 'Resume batch' : 'Pause batch'}</button>} <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? paused ? 'Batch paused' : 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
     {notice && <p className="task-notice" role="status">{notice}</p>}
     {batchProgress.total > 0 && <div className="task-progress" aria-live="polite"><div className="task-progress-label"><span>{busy ? 'Batch progress' : 'Last batch'}</span><b>{batchProgress.finished}/{batchProgress.total} · {progressPercent}%</b></div><progress value={batchProgress.finished} max={batchProgress.total} aria-label="Task batch progress" /></div>}
