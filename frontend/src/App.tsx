@@ -28,6 +28,21 @@ export default function App() {
   const [compare, setCompare] = useState(false);
   const [error, setError] = useState('');
   const [toolSearch, setToolSearch] = useState('');
+  const [launcherSearch, setLauncherSearch] = useState('');
+  const launchers = [
+    ['AI Studio','Provider-backed AI chat and comparison','#top'],
+    ['Task Center','Run up to 10 prompts with limited concurrency','#task-center'],
+    ['AI Code Assistant','Generate, explain, debug and test code','#code-assistant'],
+    ['QA Testing Assistant','Test cases, bug reports and Selenium starters','#testing-assistant'],
+    ['AWS Learning','Explore cloud services and guided exercises','#aws-learning'],
+    ['DevOps & Linux','Learn containers, CI/CD, Linux and infrastructure','#devops-learning'],
+    ['Cybersecurity Lab','Practice defensive security in authorized labs','#cybersecurity-lab'],
+    ['Project Generator','Plan Java, Python and full-stack project scaffolds','#project-generator'],
+    ['API Automation Builder','Create API test framework starter plans','#api-framework-builder'],
+    ['Resume & Interview Coach','Review resumes and practice interviews','#career-coach'],
+    ['Free Video Editor','Edit clips and export in your browser','#video-editor'],
+    ['Technology Directory','Search the programming and tools catalog','#tool-directory']
+  ];
 
   async function send() {
     if (!prompt.trim() || busy) return;
@@ -51,12 +66,13 @@ export default function App() {
       <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#aws-learning">☁ &nbsp; AWS Learning</a><a className="nav" href="#devops-learning">⚙ &nbsp; DevOps & Linux</a><a className="nav" href="#cybersecurity-lab">🛡 &nbsp; Cybersecurity Lab</a><a className="nav" href="#project-generator">🧩 &nbsp; Project Generator</a><a className="nav" href="#api-framework-builder">🧪 &nbsp; API Automation Builder</a><a className="nav" href="#career-coach">🎯 &nbsp; Resume & Interview Coach</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
       <div className="side-bottom"><span className="online-dot"/> Provider-backed workspace <small>Open-source project</small></div>
     </aside>
-    <section className="content"><header><div><span className="eyebrow">YOUR ALL-IN-ONE AI DESK</span><h1>One space. Infinite possibilities.</h1><p>Build, test, learn and create without switching between windows.</p></div><span className="status">● WORKSPACE</span></header>
+    <section className="content" id="top"><header><div><span className="eyebrow">YOUR ALL-IN-ONE AI DESK</span><h1>One space. Infinite possibilities.</h1><p>Build, test, learn and create without switching between windows.</p></div><span className="status">● WORKSPACE</span></header>
       <div className="stats"><article><small>AI WORKSPACE</small><b>Unified chat</b><span>Ollama + OpenAI-compatible API</span></article><article><small>COMPARE MODE</small><b>Two-provider compare</b><span>Requires both providers configured</span></article><article><small>TOOL LIBRARY</small><b>7 categories</b><span>Developer and cloud ecosystem</span></article></div>
       <div className="workspace"><section className="chat panel"><div className="panel-head"><div><span className="eyebrow">AI STUDIO</span><h2>Talk to your AI</h2></div><label className="switch"><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> Compare both providers</label></div>
         <div className="answer"><span className="ai-avatar">✦</span><div><b>PRakash AI</b>{error && <p className="error">{error}</p>}<p>{answer}</p></div></div>
         <div className="composer"><div className="composer-tools"><select value={provider} onChange={e=>setProvider(e.target.value)} disabled={compare}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select><span>{compare ? 'Compare sends to both providers' : 'Selected provider'}</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) send();}} placeholder="Ask anything… build code, explain a concept, create test cases…"/><div className="composer-foot"><small>Ctrl/⌘ + Enter to send · Keep API keys on the backend.</small><button onClick={send} disabled={busy || !prompt.trim()}>{busy?'Working…':'Send prompt ↗'}</button></div></div>
       </section><aside className="panel pricing"><span className="eyebrow">EARLY ACCESS CONCEPT</span><h2>Simple launch plan</h2><div className="price">₹0 <small>/ first 10 days</small></div><p>Explore the workspace during the proposed free trial.</p><div className="price secondary">₹99 <small>/ month for next 3 paid months</small></div><p className="muted">Introductory pricing concept only. Billing is not connected. Renewal price will be disclosed before any subscription.</p><div className="divider"/><b>Built for makers</b><p className="muted">AI · Development · Testing · Cloud · Security learning</p></aside></div>
+      <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div><div className="launcher-grid">{launchers.filter(([name,desc])=>(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><a className="launcher-card" href={href} key={name}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a>)}</div>{launchers.every(([name,desc])=>!(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())) && <p className="muted">No matching module. Try another keyword.</p>}</section>
       <TaskCenter />
       <CybersecurityLab />
       <ProjectGenerator />
