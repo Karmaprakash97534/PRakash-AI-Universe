@@ -8,6 +8,7 @@ import DevOpsLinux from './DevOpsLinux';
 import CybersecurityLab from './CybersecurityLab';
 import ProjectGenerator from './ProjectGenerator';
 import ApiFrameworkBuilder from './ApiFrameworkBuilder';
+import CareerCoach from './CareerCoach';
 
 const groups = {
   'Programming': 'Java · Python · JavaScript · TypeScript · C · C++ · C# · Go · Rust · PHP · Ruby · Kotlin · Swift · Dart · SQL · Bash',
@@ -47,7 +48,7 @@ export default function App() {
 
   return <main className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-icon">✦</span><div><b>PRakash AI</b><small>UNIVERSE</small></div></div>
-      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#aws-learning">☁ &nbsp; AWS Learning</a><a className="nav" href="#devops-learning">⚙ &nbsp; DevOps & Linux</a><a className="nav" href="#cybersecurity-lab">🛡 &nbsp; Cybersecurity Lab</a><a className="nav" href="#project-generator">🧩 &nbsp; Project Generator</a><a className="nav" href="#api-framework-builder">🧪 &nbsp; API Automation Builder</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
+      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#aws-learning">☁ &nbsp; AWS Learning</a><a className="nav" href="#devops-learning">⚙ &nbsp; DevOps & Linux</a><a className="nav" href="#cybersecurity-lab">🛡 &nbsp; Cybersecurity Lab</a><a className="nav" href="#project-generator">🧩 &nbsp; Project Generator</a><a className="nav" href="#api-framework-builder">🧪 &nbsp; API Automation Builder</a><a className="nav" href="#career-coach">🎯 &nbsp; Resume & Interview Coach</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
       <div className="side-bottom"><span className="online-dot"/> Provider-backed workspace <small>Open-source project</small></div>
     </aside>
     <section className="content"><header><div><span className="eyebrow">YOUR ALL-IN-ONE AI DESK</span><h1>One space. Infinite possibilities.</h1><p>Build, test, learn and create without switching between windows.</p></div><span className="status">● WORKSPACE</span></header>
@@ -60,6 +61,7 @@ export default function App() {
       <CybersecurityLab />
       <ProjectGenerator />
       <ApiFrameworkBuilder />
+      <CareerCoach />
       <CodeAssistant />
       <TestingAssistant />
       <AwsLearning />
