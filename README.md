@@ -36,13 +36,20 @@ When the backend runs inside Docker and Ollama runs on the host, set `OLLAMA_BAS
 ## Free video editor
 Open Task Center to enter one prompt per line (up to 10) and run them concurrently with your selected provider. Results remain in page memory until refresh. Open Video Editor in the dashboard, choose a video, set trim start/end, optionally remove audio or resize, then export MP4. No paid editing API is required. Browser memory and device performance limit video size. The FFmpeg WebAssembly engine downloads from unpkg on first export.
 
+## GitHub Copilot OAuth setup (experimental)
+Set these variables on the backend only: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI` (exact registered callback), `FRONTEND_URL`, `COPILOT_ENABLED=true` only after local setup and eligibility checks, and `COPILOT_COOKIE_SECURE=true` when served over HTTPS. The current OAuth session is short-lived and stored in backend memory; restarting the backend logs users out. Do not deploy this flow as a multi-user SaaS authentication system yet. Never commit OAuth secrets.
+
 ## API
 - `GET /api/health`
+- `GET /api/copilot/status`
+- `GET /api/copilot/oauth/start`
+- `GET /api/copilot/oauth/callback`
+- `POST /api/copilot/logout`
 - `POST /api/chat` with JSON: `{"message":"Explain Java interfaces","provider":"ollama","compare":false}`
 - Set `compare:true` to request both Ollama and the OpenAI-compatible provider.
 
-## Planned, not yet integrated
-GitHub Copilot, Microsoft Copilot, Gemini, Claude, image/audio generation, RAG/vector search, user authentication, persistent task queues, and payment processing are not active integrations in this starter. Some providers require their own OAuth, subscription, or product-specific APIs; they cannot be enabled by simply entering a generic API key. The verified GitHub Copilot SDK integration architecture and prerequisites are documented in [docs/COPILOT_INTEGRATION.md](docs/COPILOT_INTEGRATION.md).
+## GitHub Copilot (optional, experimental)
+The official Microsoft Copilot Java SDK is integrated as an optional provider. The workspace includes a GitHub OAuth connect/disconnect flow; each browser session is mapped to its own server-side token and a separate SDK client is created for each request. This is experimental and not production-ready: the session store is in-memory, there is no encrypted persistent session store or multi-instance support, and a real eligible Copilot account has not yet been end-to-end tested. See [docs/COPILOT_INTEGRATION.md](docs/COPILOT_INTEGRATION.md).
 
 ## Pricing concept only
 - Proposed 10-day free trial.
