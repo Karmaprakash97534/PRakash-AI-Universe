@@ -50,16 +50,18 @@ public class CopilotOAuthService {
   }
 
   public String exchangeCode(String code, String state, String browserState) {
-    if (state == null || !state.equals(browserState))
+    if (!constantTimeEquals(state, browserState))
       throw new IllegalArgumentException("OAuth state did not match this browser session. Please restart the connection.");
     Long expires = pendingStates.remove(state);
-    if (expires == null || expires < Instant.now().getEpochSecond())
+    if (expires == null || expires <= Instant.now().getEpochSecond())
       throw new IllegalArgumentException("OAuth state is invalid or expired. Please start the connection again.");
     if (code == null || code.isBlank()) throw new IllegalArgumentException("GitHub did not return an authorization code.");
     Map<?, ?> response = http.post().uri("https://github.com/login/oauth/access_token")
       .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
       .body(Map.of("client_id", clientId, "client_secret", clientSecret, "code", code, "redirect_uri", redirectUri, "state", state))
       .retrieve().body(Map.class);
+    if (response != null && response.get("error") != null)
+      throw new IllegalStateException("GitHub rejected the OAuth exchange. Verify the OAuth app configuration and authorization code.");
     if (response == null || response.get("access_token") == null)
       throw new IllegalStateException("GitHub OAuth token exchange failed. Check OAuth app settings and callback URL.");
     String token = String.valueOf(response.get("access_token"));
@@ -106,6 +108,13 @@ public class CopilotOAuthService {
     } catch (RuntimeException ignored) {
       // Local session is already invalidated. The user can also revoke the app in GitHub settings.
     }
+  }
+
+  private boolean constantTimeEquals(String first, String second) {
+    if (first == null || second == null) return false;
+    return java.security.MessageDigest.isEqual(
+      first.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+      second.getBytes(java.nio.charset.StandardCharsets.UTF_8));
   }
 
   private String url(String value) {
