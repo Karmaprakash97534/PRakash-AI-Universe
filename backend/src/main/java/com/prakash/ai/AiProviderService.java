@@ -29,7 +29,7 @@ public class AiProviderService {
     return switch (provider.toLowerCase()) {
       case "ollama" -> askOllama(prompt);
       case "openai", "openai-compatible" -> askOpenAi(prompt);
-      case "copilot", "github-copilot", "microsoft-copilot" -> copilotUserToken == null ? copilot.answer(prompt) : copilot.answer(prompt, copilotUserToken);
+      case "copilot", "github-copilot", "microsoft-copilot" -> copilot.answer(prompt, copilotUserToken);
       default -> throw new IllegalArgumentException("Unsupported provider: " + provider);
     };
   }
