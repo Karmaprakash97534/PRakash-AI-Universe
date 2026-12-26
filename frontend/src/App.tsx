@@ -9,6 +9,7 @@ import CybersecurityLab from './CybersecurityLab';
 import ProjectGenerator from './ProjectGenerator';
 import ApiFrameworkBuilder from './ApiFrameworkBuilder';
 import CareerCoach from './CareerCoach';
+import CopilotSetup from './CopilotSetup';
 
 const groups = {
   'Programming': 'Java · Python · JavaScript · TypeScript · C · C++ · C# · Go · Rust · PHP · Ruby · Kotlin · Swift · Dart · R · Scala · Elixir · Clojure · Haskell · Lua · Perl · SQL · PL/SQL · GraphQL · HTML · CSS · Bash · PowerShell · Solidity · YAML · JSON',
@@ -31,6 +32,7 @@ export default function App() {
   const [launcherSearch, setLauncherSearch] = useState('');
   const launchers = [
     ['AI Studio','Provider-backed AI chat and comparison','#top'],
+    ['GitHub Copilot Setup','Check secure Copilot CLI and authentication prerequisites','#copilot-setup'],
     ['Task Center','Run up to 10 prompts with limited concurrency','#task-center'],
     ['AI Code Assistant','Generate, explain, debug and test code','#code-assistant'],
     ['QA Testing Assistant','Test cases, bug reports and Selenium starters','#testing-assistant'],
@@ -63,7 +65,7 @@ export default function App() {
 
   return <main className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-icon">✦</span><div><b>PRakash AI</b><small>UNIVERSE</small></div></div>
-      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#aws-learning">☁ &nbsp; AWS Learning</a><a className="nav" href="#devops-learning">⚙ &nbsp; DevOps & Linux</a><a className="nav" href="#cybersecurity-lab">🛡 &nbsp; Cybersecurity Lab</a><a className="nav" href="#project-generator">🧩 &nbsp; Project Generator</a><a className="nav" href="#api-framework-builder">🧪 &nbsp; API Automation Builder</a><a className="nav" href="#career-coach">🎯 &nbsp; Resume & Interview Coach</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
+      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#copilot-setup">◉ &nbsp; GitHub Copilot Setup</a><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#aws-learning">☁ &nbsp; AWS Learning</a><a className="nav" href="#devops-learning">⚙ &nbsp; DevOps & Linux</a><a className="nav" href="#cybersecurity-lab">🛡 &nbsp; Cybersecurity Lab</a><a className="nav" href="#project-generator">🧩 &nbsp; Project Generator</a><a className="nav" href="#api-framework-builder">🧪 &nbsp; API Automation Builder</a><a className="nav" href="#career-coach">🎯 &nbsp; Resume & Interview Coach</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
       <div className="side-bottom"><span className="online-dot"/> Provider-backed workspace <small>Open-source project</small></div>
     </aside>
     <section className="content" id="top"><header><div><span className="eyebrow">YOUR ALL-IN-ONE AI DESK</span><h1>One space. Infinite possibilities.</h1><p>Build, test, learn and create without switching between windows.</p></div><span className="status">● WORKSPACE</span></header>
@@ -73,6 +75,7 @@ export default function App() {
         <div className="composer"><div className="composer-tools"><select value={provider} onChange={e=>setProvider(e.target.value)} disabled={compare}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select><span>{compare ? 'Compare sends to both providers' : 'Selected provider'}</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) send();}} placeholder="Ask anything… build code, explain a concept, create test cases…"/><div className="composer-foot"><small>Ctrl/⌘ + Enter to send · Keep API keys on the backend.</small><button onClick={send} disabled={busy || !prompt.trim()}>{busy?'Working…':'Send prompt ↗'}</button></div></div>
       </section><aside className="panel pricing"><span className="eyebrow">EARLY ACCESS CONCEPT</span><h2>Simple launch plan</h2><div className="price">₹0 <small>/ first 10 days</small></div><p>Explore the workspace during the proposed free trial.</p><div className="price secondary">₹99 <small>/ month for next 3 paid months</small></div><p className="muted">Introductory pricing concept only. Billing is not connected. Renewal price will be disclosed before any subscription.</p><div className="divider"/><b>Built for makers</b><p className="muted">AI · Development · Testing · Cloud · Security learning</p></aside></div>
       <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div><div className="launcher-grid">{launchers.filter(([name,desc])=>(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><a className="launcher-card" href={href} key={name}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a>)}</div>{launchers.every(([name,desc])=>!(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())) && <p className="muted">No matching module. Try another keyword.</p>}</section>
+      <CopilotSetup />
       <TaskCenter />
       <CybersecurityLab />
       <ProjectGenerator />
