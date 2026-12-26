@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-type TaskStatus = 'Queued' | 'Running' | 'Completed' | 'Failed';
+type TaskStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled';
 type TaskItem = { id: number; prompt: string; status: TaskStatus; answer: string; provider: string; createdAt: string };
 const HISTORY_KEY = 'prakash-ai-task-history';
 const MAX_HISTORY = 30;
@@ -10,7 +10,7 @@ function readHistory(): TaskItem[] {
     const value = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
     if (!Array.isArray(value)) return [];
     return value.filter((item): item is TaskItem => item && typeof item.id === 'number'
-      && typeof item.prompt === 'string' && ['Queued', 'Running', 'Completed', 'Failed'].includes(item.status)
+      && typeof item.prompt === 'string' && ['Queued', 'Running', 'Completed', 'Failed', 'Cancelled'].includes(item.status)
       && typeof item.answer === 'string' && typeof item.provider === 'string' && typeof item.createdAt === 'string')
       .map(item => item.status === 'Running' || item.status === 'Queued' ? { ...item, status: 'Failed' as TaskStatus, answer: 'The page was refreshed before this task finished. Retry it to run again.' } : item)
       .slice(0, MAX_HISTORY);
@@ -25,6 +25,7 @@ export default function TaskCenter() {
   const [notice, setNotice] = useState('');
   const [filter, setFilter] = useState<'All' | TaskStatus>('All');
   const [batchProgress, setBatchProgress] = useState({ total: 0, finished: 0 });
+  const controllers = useRef(new Map<number, AbortController>());
   const progressPercent = batchProgress.total ? Math.round(batchProgress.finished / batchProgress.total * 100) : 0;
   const visibleTasks = tasks.filter(task => filter === 'All' || task.status === filter);
 
@@ -33,9 +34,10 @@ export default function TaskCenter() {
     catch { setNotice('Browser storage is unavailable; task history will not persist after refresh.'); }
   }, [tasks]);
 
-  async function requestAnswer(prompt: string, selectedProvider: string): Promise<string> {
+  async function requestAnswer(prompt: string, selectedProvider: string, signal?: AbortSignal): Promise<string> {
     const response = await fetch('/api/chat', {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: prompt, provider: selectedProvider, compare: false })
     });
@@ -60,15 +62,18 @@ export default function TaskCenter() {
     async function worker() {
       while (nextIndex < batch.length) {
         const task = batch[nextIndex++];
+        const controller = new AbortController();
+        controllers.current.set(task.id, controller);
         setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Running' } : item));
         try {
-          const answer = await requestAnswer(task.prompt, task.provider);
+          const answer = await requestAnswer(task.prompt, task.provider, controller.signal);
           setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Completed', answer } : item));
         } catch (error) {
           setTasks(current => current.map(item => item.id === task.id
-            ? { ...item, status: 'Failed', answer: error instanceof Error ? error.message : 'Unexpected task error.' }
+            ? { ...item, status: controller.signal.aborted ? 'Cancelled' : 'Failed', answer: controller.signal.aborted ? 'Task cancelled by user.' : error instanceof Error ? error.message : 'Unexpected task error.' }
             : item));
         } finally {
+          controllers.current.delete(task.id);
           setBatchProgress(current => ({ ...current, finished: Math.min(current.total, current.finished + 1) }));
         }
       }
@@ -81,18 +86,26 @@ export default function TaskCenter() {
     if (busy) return;
     setBusy(true);
     setBatchProgress({ total: 1, finished: 0 });
+    const controller = new AbortController();
+    controllers.current.set(task.id, controller);
     setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Running', answer: '' } : item));
     try {
-      const answer = await requestAnswer(task.prompt, task.provider);
+      const answer = await requestAnswer(task.prompt, task.provider, controller.signal);
       setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Completed', answer } : item));
     } catch (error) {
       setTasks(current => current.map(item => item.id === task.id
-        ? { ...item, status: 'Failed', answer: error instanceof Error ? error.message : 'Unexpected task error.' }
+        ? { ...item, status: controller.signal.aborted ? 'Cancelled' : 'Failed', answer: controller.signal.aborted ? 'Task cancelled by user.' : error instanceof Error ? error.message : 'Unexpected task error.' }
         : item));
     } finally {
+      controllers.current.delete(task.id);
       setBatchProgress({ total: 1, finished: 1 });
       setBusy(false);
     }
+  }
+
+  function cancelTask(task: TaskItem) {
+    controllers.current.get(task.id)?.abort();
+    setNotice('Cancellation requested for the selected task.');
   }
 
   function exportHistory() {
@@ -123,7 +136,7 @@ export default function TaskCenter() {
         if (!item || typeof item !== 'object') return false;
         const task = item as Partial<TaskItem>;
         return typeof task.id === 'number' && typeof task.prompt === 'string'
-          && ['Queued', 'Running', 'Completed', 'Failed'].includes(task.status || '')
+          && ['Queued', 'Running', 'Completed', 'Failed', 'Cancelled'].includes(task.status || '')
           && typeof task.answer === 'string' && typeof task.provider === 'string' && typeof task.createdAt === 'string';
       }).map((task: TaskItem) => task.status === 'Running' || task.status === 'Queued'
         ? { ...task, status: 'Failed' as TaskStatus, answer: 'Imported from backup; retry this task to run it again.' }
@@ -152,7 +165,7 @@ export default function TaskCenter() {
     <div className="task-summary"><span>{tasks.length} saved</span><span>{tasks.filter(task => task.status === 'Completed').length} completed</span><span>{tasks.filter(task => task.status === 'Failed').length} failed</span></div>
     <div className="task-filters" role="group" aria-label="Filter tasks">{(['All', 'Queued', 'Running', 'Completed', 'Failed'] as const).map(value => <button type="button" key={value} className={filter === value ? 'task-filter active' : 'task-filter'} onClick={() => setFilter(value)}>{value} ({value === 'All' ? tasks.length : tasks.filter(task => task.status === value).length})</button>)}</div>
     <div className="task-list">
-      {tasks.length === 0 ? <p className="editor-note">Your task results will appear here. Try separate prompts for coding, explanations, and test-case generation.</p> : visibleTasks.length === 0 ? <p className="editor-note">No tasks in this status.</p> : visibleTasks.map(task => <article className="task-item" key={task.id}><div className="task-title"><b>{task.prompt}</b><span className={'task-status ' + task.status.toLowerCase()}>{task.status}</span></div><div className="task-meta"><span>{task.provider} · {new Date(task.createdAt).toLocaleString()}</span><div>{task.status === 'Failed' && <button type="button" className="task-mini-action" onClick={() => retryTask(task)} disabled={busy}>Retry</button>} {task.answer && task.status === 'Completed' && <button type="button" className="task-mini-action" onClick={() => copyResult(task.answer)}>Copy result</button>} <button type="button" className="task-mini-action" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))} disabled={busy}>Remove</button></div></div>{task.answer && <p>{task.answer}</p>}</article>)}
+      {tasks.length === 0 ? <p className="editor-note">Your task results will appear here. Try separate prompts for coding, explanations, and test-case generation.</p> : visibleTasks.length === 0 ? <p className="editor-note">No tasks in this status.</p> : visibleTasks.map(task => <article className="task-item" key={task.id}><div className="task-title"><b>{task.prompt}</b><span className={'task-status ' + task.status.toLowerCase()}>{task.status}</span></div><div className="task-meta"><span>{task.provider} · {new Date(task.createdAt).toLocaleString()}</span><div>{(task.status === 'Failed' || task.status === 'Cancelled') && <button type="button" className="task-mini-action" onClick={() => retryTask(task)} disabled={busy}>Retry</button>} {task.status === 'Running' && <button type="button" className="task-mini-action" onClick={() => cancelTask(task)}>Cancel</button>} {task.answer && task.status === 'Completed' && <button type="button" className="task-mini-action" onClick={() => copyResult(task.answer)}>Copy result</button>} <button type="button" className="task-mini-action" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))} disabled={busy}>Remove</button></div></div>{task.answer && <p>{task.answer}</p>}</article>)}
     </div>
     <p className="task-storage-note">History is stored only in this browser on this device. Tasks do not continue running after you close or refresh the page.</p>
   </section>;
