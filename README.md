@@ -1,35 +1,47 @@
 # PRakash AI Universe
 
-A unified, open-source AI workspace concept that brings AI chat, multi-provider comparison, task tracking, and developer-tool discovery into one dashboard.
+A unified AI workspace starter that brings provider-backed chat, response comparison, and a developer-tool directory into one dashboard.
 
-## Project goals
-- One workspace instead of opening multiple AI tool windows.
-- Provider-ready chat architecture (local Ollama and OpenAI-compatible APIs).
-- Compare responses from multiple configured providers.
-- Track long-running tasks in a task center.
-- Explore programming, frontend/backend, DevOps, AWS/cloud, QA/testing, Linux, and ethical cybersecurity learning tools.
+## Current features
+- React + TypeScript single-window workspace.
+- Java 21 + Spring Boot API.
+- Real Ollama chat integration through `/api/chat`.
+- OpenAI-compatible chat-completions integration through `/api/chat`.
+- Compare mode that requests both configured providers and returns each result or a provider-specific error.
+- Technology directory covering programming, frontend/backend, DevOps, AWS/cloud, QA/testing, Linux, and authorized cybersecurity learning.
+- Docker Compose development starter.
 
-## Technology
-- Frontend: React, TypeScript, Vite
-- Backend: Java 21, Spring Boot
-- Local AI: Ollama
-- API integration: OpenAI-compatible provider interface
-- Container workflow: Docker Compose
-
-## Pricing concept (not active billing)
-- 10-day free trial concept
-- ₹99/month for the next 3 paid months
-- Renewal price must be clearly disclosed before any paid subscription.
-- No payment gateway or subscription billing is connected in this repository yet.
-
-## Safety and limitations
-- Ethical hacking resources are intended only for authorized labs, defensive security, and systems you own or have permission to test.
-- Provider API usage, hosting, and compute may incur third-party costs.
-- Task storage is currently in-memory and is lost when the backend restarts.
-- Authentication, persistent storage, production monitoring, and payment processing are not yet implemented.
+## Requirements
+- Java 21 and Maven, or Docker.
+- Node.js 20+ and npm, or Docker.
+- Ollama with a downloaded model for local inference, and/or an API key for an OpenAI-compatible provider.
 
 ## Run locally
-See the frontend and backend folders for their respective setup instructions. Docker Compose is provided as a starting point.
+1. Start Ollama and download a model: `ollama pull llama3.2`.
+2. Start the backend from `backend`: `mvn spring-boot:run`.
+3. Start the frontend from `frontend`: `npm install && npm run dev`.
+4. Open the Vite URL shown in the terminal (normally http://localhost:5173).
+
+For an OpenAI-compatible provider, set `OPENAI_API_KEY`, and optionally `OPENAI_BASE_URL` and `OPENAI_MODEL`, in the backend environment before starting Spring Boot. Never put provider keys in frontend code or commit real keys.
+
+## Docker note
+When the backend runs inside Docker and Ollama runs on the host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Host networking details can vary by operating system. The included Compose file is a development starter, not a production deployment configuration.
+
+## API
+- `GET /api/health`
+- `POST /api/chat` with JSON: `{"message":"Explain Java interfaces","provider":"ollama","compare":false}`
+- Set `compare:true` to request both Ollama and the OpenAI-compatible provider.
+
+## Planned, not yet integrated
+GitHub Copilot, Microsoft Copilot, Gemini, Claude, image/audio generation, RAG/vector search, user authentication, persistent task queues, and payment processing are not active integrations in this starter. Some providers require their own OAuth, subscription, or product-specific APIs; they cannot be enabled by simply entering a generic API key.
+
+## Pricing concept only
+- Proposed 10-day free trial.
+- Proposed ₹99/month for the next 3 paid months.
+- No checkout or billing is connected. Renewal pricing and terms must be disclosed before a paid launch.
+
+## Security scope
+Cybersecurity tools and learning material are intended only for authorized labs, defensive security, secure coding, and systems you own or have permission to test.
 
 ## License
 MIT. See [LICENSE](LICENSE).
