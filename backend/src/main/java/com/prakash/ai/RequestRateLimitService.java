@@ -1,7 +1,8 @@
 package com.prakash.ai;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
@@ -11,30 +12,34 @@ import org.springframework.stereotype.Service;
 @Service
 public class RequestRateLimitService {
   private static final int MAX_KEYS = 20000;
-  private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
+  private static final long CLEANUP_INTERVAL_MILLIS = 30000;
+  private final Map<String, Window> windows = new HashMap<>();
+  private long lastCleanupAt;
 
-  public boolean allow(String key, int limit, long windowMillis) {
+  public synchronized boolean allow(String key, int limit, long windowMillis) {
     if (key == null || key.isBlank() || limit < 1 || windowMillis < 1) return false;
     long now = System.currentTimeMillis();
-    windows.entrySet().removeIf(entry -> now - entry.getValue().startedAt() >= windowMillis);
-    if (!windows.containsKey(key) && windows.size() >= MAX_KEYS) return false;
-    AtomicBoolean allowed = new AtomicBoolean(false);
-    windows.compute(key, (ignored, current) -> {
-      Window window = current;
-      if (window == null || now - window.startedAt() >= windowMillis) {
-        window = new Window(now, 0);
-      }
-      if (window.count() < limit) {
-        allowed.set(true);
-        return new Window(window.startedAt(), window.count() + 1);
-      }
-      return window;
-    });
-    if (windows.size() > MAX_KEYS) {
-      windows.entrySet().removeIf(entry -> now - entry.getValue().startedAt() >= windowMillis);
+    cleanupExpired(now);
+
+    Window current = windows.get(key);
+    if (current == null || now >= current.expiresAt()) {
+      if (current == null && windows.size() >= MAX_KEYS) return false;
+      windows.put(key, new Window(now, now + windowMillis, 1));
+      return true;
     }
-    return allowed.get();
+    if (current.count() >= limit) return false;
+    windows.put(key, new Window(current.startedAt(), current.expiresAt(), current.count() + 1));
+    return true;
   }
 
-  private record Window(long startedAt, int count) {}
+  private void cleanupExpired(long now) {
+    if (now - lastCleanupAt < CLEANUP_INTERVAL_MILLIS) return;
+    lastCleanupAt = now;
+    Iterator<Map.Entry<String, Window>> iterator = windows.entrySet().iterator();
+    while (iterator.hasNext()) {
+      if (now >= iterator.next().getValue().expiresAt()) iterator.remove();
+    }
+  }
+
+  private record Window(long startedAt, long expiresAt, int count) {}
 }
