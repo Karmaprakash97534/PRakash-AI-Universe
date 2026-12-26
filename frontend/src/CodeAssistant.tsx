@@ -26,9 +26,9 @@ export default function CodeAssistant() {
       'Programming language: ' + language + '.',
       'Task: ' + task + '.',
       'User request: ' + request.trim(),
-      source.trim() ? 'Source code to work with:\\n' + source.trim() : '',
+      source.trim() ? 'Source code to work with:\n' + source.trim() : '',
       'Give a clear, practical answer. For code, include complete runnable examples where possible, explain assumptions, and mention how to run or test it. Never claim code was executed unless it actually was.'
-    ].filter(Boolean).join('\\n\\n');
+    ].filter(Boolean).join('\n\n');
     setBusy(true); setError(''); setResult('Working on your coding request…');
     try {
       const response = await fetch('/api/chat', {
