@@ -12,7 +12,7 @@ function readHistory(): TaskItem[] {
     return value.filter((item): item is TaskItem => item && typeof item.id === 'number'
       && typeof item.prompt === 'string' && ['Queued', 'Running', 'Completed', 'Failed'].includes(item.status)
       && typeof item.answer === 'string' && typeof item.provider === 'string' && typeof item.createdAt === 'string')
-      .map(item => item.status === 'Running' || item.status === 'Queued' ? { ...item, status: 'Failed', answer: 'The page was refreshed before this task finished. Retry it to run again.' } : item)
+      .map(item => item.status === 'Running' || item.status === 'Queued' ? { ...item, status: 'Failed' as TaskStatus, answer: 'The page was refreshed before this task finished. Retry it to run again.' } : item)
       .slice(0, MAX_HISTORY);
   } catch { return []; }
 }
