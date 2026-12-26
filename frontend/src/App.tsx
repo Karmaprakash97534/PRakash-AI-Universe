@@ -3,6 +3,7 @@ import VideoEditor from './VideoEditor';
 import TaskCenter from './TaskCenter';
 import CodeAssistant from './CodeAssistant';
 import TestingAssistant from './TestingAssistant';
+import AwsLearning from './AwsLearning';
 
 const groups = {
   'Programming': 'Java · Python · JavaScript · TypeScript · C · C++ · C# · Go · Rust · PHP · Ruby · Kotlin · Swift · Dart · SQL · Bash',
@@ -42,7 +43,7 @@ export default function App() {
 
   return <main className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-icon">✦</span><div><b>PRakash AI</b><small>UNIVERSE</small></div></div>
-      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
+      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#code-assistant">⌘ &nbsp; AI Code Assistant</a><a className="nav" href="#testing-assistant">✓ &nbsp; QA Testing Assistant</a><a className="nav" href="#aws-learning">☁ &nbsp; AWS Learning</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
       <div className="side-bottom"><span className="online-dot"/> Provider-backed workspace <small>Open-source project</small></div>
     </aside>
     <section className="content"><header><div><span className="eyebrow">YOUR ALL-IN-ONE AI DESK</span><h1>One space. Infinite possibilities.</h1><p>Build, test, learn and create without switching between windows.</p></div><span className="status">● WORKSPACE</span></header>
@@ -54,6 +55,7 @@ export default function App() {
       <TaskCenter />
       <CodeAssistant />
       <TestingAssistant />
+      <AwsLearning />
       <VideoEditor />
       <section className="directory" id="tool-directory"><div className="section-head"><div><span className="eyebrow">EXPLORE THE ECOSYSTEM</span><h2>Your technology directory</h2></div><span className="muted">Search across 7 technology categories</span></div><div className="directory-search"><input value={toolSearch} onChange={e=>setToolSearch(e.target.value)} placeholder="Search Java, Selenium, AWS, Docker, Linux…"/><span>{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).length} categories</span></div><div className="tool-grid">{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).map(([name,tools])=><article className="tool-card" key={name}><h3>{name}</h3><p>{tools}</p></article>)}</div>{Object.entries(groups).every(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())===false) && <p className="muted">No matching category. Try a different keyword.</p>}<p className="safety">Cybersecurity tools are for authorized labs, defensive learning, and systems you own or have permission to test.</p></section>
       <footer>PRakash AI Universe · Open-source workspace · Provider and hosting costs may apply.</footer>
