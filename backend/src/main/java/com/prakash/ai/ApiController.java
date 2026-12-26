@@ -19,6 +19,7 @@ public class ApiController {
   private final AiProviderService ai;
   private final CopilotProviderService copilot;
   private final CopilotOAuthService copilotOAuth;
+  private final RequestRateLimitService rateLimits;
 
   @Value("${ai.copilot.cookie.secure:false}") private boolean secureCookie;
   @Value("${ai.copilot.frontend-url:http://localhost:5173/#copilot-setup}") private String frontendUrl;
@@ -27,6 +28,7 @@ public class ApiController {
     this.ai = ai;
     this.copilot = copilot;
     this.copilotOAuth = copilotOAuth;
+    this.rateLimits = new RequestRateLimitService();
   }
 
   @GetMapping("/health")
@@ -57,7 +59,8 @@ public class ApiController {
   }
 
   @GetMapping("/copilot/oauth/start")
-  public ResponseEntity<Void> startCopilotOAuth() {
+  public ResponseEntity<Void> startCopilotOAuth(HttpServletRequest request) {
+    enforceRateLimit(request, "oauth-start", 10, 600_000);
     try {
       var authorization = copilotOAuth.createAuthorizationRequest();
       ResponseCookie stateCookie = ResponseCookie.from(COPILOT_OAUTH_STATE_COOKIE, authorization.state())
@@ -102,6 +105,7 @@ public class ApiController {
 
   @PostMapping("/chat")
   public Map<String, Object> chat(@RequestBody Map<String, Object> request, HttpServletRequest httpRequest) {
+    enforceRateLimit(httpRequest, "chat", 30, 60_000);
     String prompt = String.valueOf(request.getOrDefault("message", "")).trim();
     String provider = String.valueOf(request.getOrDefault("provider", "ollama"));
     boolean compare = Boolean.parseBoolean(String.valueOf(request.getOrDefault("compare", false)));
@@ -118,6 +122,14 @@ public class ApiController {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not reach the selected AI provider. Check its URL, availability, and credentials.");
     } catch (IllegalStateException ex) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+  }
+
+  private void enforceRateLimit(HttpServletRequest request, String action, int limit, long windowMillis) {
+    String remoteAddress = request.getRemoteAddr();
+    String key = action + ":" + (remoteAddress == null || remoteAddress.isBlank() ? "unknown" : remoteAddress);
+    if (!rateLimits.allow(key, limit, windowMillis)) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please wait and try again.");
     }
   }
 
