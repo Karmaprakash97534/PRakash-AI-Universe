@@ -10,32 +10,32 @@ Official references:
 - https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/choosing-a-setup-path
 - https://github.com/microsoft/copilot-sdk (SDK repository and transition notice)
 
-## Proposed architecture for PRakash AI Universe
+## Implemented architecture for PRakash AI Universe
 
-1. Add a dedicated backend Copilot adapter. Keep all Copilot SDK and CLI communication on the server side.
-2. Add a GitHub OAuth sign-in flow. Each user must authorize with their own GitHub identity and eligible Copilot entitlement, or use an organization-approved server-to-server setup.
-3. Store OAuth client secrets and session credentials only in server-side environment/secret storage. Never put them in React, local storage, source control, or browser logs.
-4. Create per-user Copilot sessions. Do not share one user's access token or conversation state with another user.
-5. Stream response events to the React UI through a backend endpoint. Apply request limits, timeouts, cancellation, audit-safe error handling, and explicit user consent before invoking tools.
-6. Expose Copilot as a separate provider option alongside Ollama and the existing OpenAI-compatible provider. Do not silently route prompts to Copilot.
+1. The Spring Boot backend includes `CopilotProviderService`, backed by the official Microsoft Copilot Java SDK. The SDK runtime is started lazily on the first request and shut down with the application.
+2. The current provider uses the backend process identity (interactive signed-in account or supported token environment variable). Per-user OAuth and token isolation are still required before multi-user SaaS use.
+3. Credentials remain server-side. Never put tokens in React, local storage, source control, or browser logs.
+4. The current chat adapter creates a fresh, isolated session per request. The SDK runs in `EMPTY` mode to avoid granting coding-agent tools to the chat UI.
+5. The existing `/api/chat` endpoint routes explicit `github-copilot` provider requests to the SDK. Responses currently return after completion (not streamed).
+6. Copilot is a separate, explicit provider option in AI Studio and AI Code Assistant. It is not used by compare mode.
 
-## Required setup before enabling live login
+## Required setup before enabling Copilot requests
 
 - Register a GitHub OAuth App for the deployed application and configure its exact callback URL.
 - Supply OAuth client ID and client secret through backend environment variables or a secret manager.
 - Confirm the Copilot plan/organization policy for each user.
-- Install and validate a compatible Copilot CLI/SDK runtime in the backend deployment environment.
+- Verify the matching SDK native runtime classifier for the deployment OS/architecture. This repository currently includes the Linux x64 runtime classifier.
 - Add HTTPS, CSRF/state validation, secure session handling, rate limits, and a clear disconnect/revoke flow.
 
 ## Repository implementation status (2026-12-27)
 
-A setup-only backend endpoint is available at `GET /api/copilot/status`. It reports whether `COPILOT_ENABLED` is set, whether a supported token environment variable is present, the configured CLI command, and whether live requests are enabled. It never returns token values. A React setup panel displays this information.
+The backend now includes the official `com.microsoft:copilot-sdk` Java dependency and its matching `com.microsoft:copilot-sdk-runtime` Linux x64 artifact. `CopilotProviderService` starts the runtime lazily, creates a fresh session for each request, and uses `CopilotClientMode.EMPTY` so the chat integration does not enable coding-agent tools. `/api/chat` accepts `github-copilot`, `copilot`, and `microsoft-copilot` as provider identifiers. AI Studio and AI Code Assistant expose Copilot as an explicit provider choice. `GET /api/copilot/status` reports configuration, whether the SDK runtime has started, and whether requests are enabled by configuration; it never returns token values.
 
-This endpoint does **not** validate token authenticity, invoke the CLI, create an SDK session, or send prompts. `liveRequestsEnabled` deliberately remains `false`. The current implementation is a configuration/readiness foundation only.
+The adapter has not yet been validated against a real Copilot account or a deployed runtime. CI compilation is the current verification target. Streaming, GitHub OAuth, per-user token isolation, account entitlement validation, and production session management remain future work.
 
 ## Current status
 
-**Research and architecture only — live Copilot authentication and inference are not enabled yet.** The repository does not currently contain an OAuth App client ID/secret, callback domain, or deployed backend runtime for the Copilot CLI. The status panel does not replace those prerequisites. Do not display a connected status or promise Copilot requests until the OAuth flow and SDK session are tested end-to-end.
+**SDK adapter implemented; live account validation is pending.** `COPILOT_ENABLED` defaults to `false`. Enable it only in a local or controlled backend after authenticating an eligible account. The repository does not include your OAuth client credentials or a deployed runtime. Do not describe Copilot as production-ready or multi-user-ready until OAuth, token isolation, runtime validation, and end-to-end tests are complete.
 
 For local experiments, GitHub documents interactive signed-in-user authentication and environment-variable authentication. For a multi-user web product, use the documented OAuth approach and pass each user's token to that user's Copilot SDK client/session. Organization server-to-server authentication is subject to organization policy and billing configuration.
 
