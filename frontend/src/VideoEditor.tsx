@@ -15,6 +15,9 @@ export default function VideoEditor() {
   const [mute, setMute] = useState(false);
   const [width, setWidth] = useState('original');
   const [filter, setFilter] = useState('none');
+  const [titleText, setTitleText] = useState('');
+  const [titlePosition, setTitlePosition] = useState('bottom');
+  const [titleColor, setTitleColor] = useState('#ffffff');
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState('Choose a video to start editing. Your file stays in this browser.');
@@ -43,6 +46,40 @@ export default function VideoEditor() {
     setMessage('Background music selected. It will replace the video audio during export.');
   }
 
+  async function createTitleOverlay() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280; canvas.height = 720;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not create the title overlay.');
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.font = 'bold 54px Arial';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    const words = titleText.trim().split(/\\s+/);
+    const lines: string[] = [];
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? line + ' ' + word : word;
+      if (context.measureText(candidate).width > 1100 && line) { lines.push(line); line = word; }
+      else line = candidate;
+    }
+    if (line) lines.push(line);
+    const lineHeight = 66;
+    const blockHeight = lines.length * lineHeight;
+    const centerY = titlePosition === 'top' ? 90 + blockHeight / 2 : titlePosition === 'center' ? 360 : 630 - blockHeight / 2;
+    context.lineWidth = 7;
+    context.lineJoin = 'round';
+    context.strokeStyle = 'rgba(0,0,0,0.82)';
+    context.fillStyle = titleColor;
+    lines.forEach((item, index) => {
+      const y = centerY - blockHeight / 2 + lineHeight / 2 + index * lineHeight;
+      context.strokeText(item, 640, y, 1120);
+      context.fillText(item, 640, y, 1120);
+    });
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Could not render title image.')), 'image/png'));
+    return fetchFile(blob);
+  }
+
   async function loadEngine() {
     if (ffmpegRef.current?.loaded) return ffmpegRef.current;
     setMessage('Loading the free FFmpeg engine (first load may take a little time)…');
@@ -66,9 +103,12 @@ export default function VideoEditor() {
       const output = 'prakash-edited.mp4';
       const audioExt = (music?.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '');
       const audioInput = 'background.' + audioExt;
+      const titleInput = 'title-overlay.png';
+      const hasTitle = titleText.trim().length > 0;
       try { await engine.deleteFile(input); } catch { /* no previous input file */ }
       try { await engine.deleteFile(output); } catch { /* no previous output file */ }
       try { await engine.deleteFile(audioInput); } catch { /* no previous audio file */ }
+      try { await engine.deleteFile(titleInput); } catch { /* no previous title file */ }
       const videoFilters: string[] = [];
       if (width !== 'original') videoFilters.push('scale=' + width + ':-2');
       if (filter === 'warm') videoFilters.push('colorbalance=rs=0.08:gs=0.02:bs=-0.06');
@@ -94,9 +134,16 @@ export default function VideoEditor() {
           await engine.writeFile(audioInput, await fetchFile(music));
           args.push('-stream_loop', '-1', '-i', audioInput);
         }
-        const concatInputs = allClips.map((_, i) => '[v' + i + ']').join('');
-        const graph = labels.join(';') + ';' + concatInputs + 'concat=n=' + allClips.length + ':v=1:a=0[vout]';
-        args.push('-filter_complex', graph, '-map', '[vout]');
+        let graph = labels.join(';') + ';' + allClips.map((_, i) => '[v' + i + ']').join('') + 'concat=n=' + allClips.length + ':v=1:a=0[vout]';
+        let videoMap = '[vout]';
+        if (hasTitle) {
+          await engine.writeFile(titleInput, await createTitleOverlay());
+          args.push('-i', titleInput);
+          const titleIndex = allClips.length + (music ? 1 : 0);
+          graph += ';[' + titleIndex + ':v][vout]scale2ref=w=iw:h=ih[title][base];[base][title]overlay=0:0[vfinal]';
+          videoMap = '[vfinal]';
+        }
+        args.push('-filter_complex', graph, '-map', videoMap);
         if (music) {
           args.push('-map', String(allClips.length) + ':a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
         } else {
@@ -115,7 +162,13 @@ export default function VideoEditor() {
         } else if (mute) {
           args.push('-an');
         }
-        if (videoFilters.length) args.push('-vf', videoFilters.join(','));
+        if (hasTitle) {
+          await engine.writeFile(titleInput, await createTitleOverlay());
+          args.push('-i', titleInput);
+          const filters = videoFilters.length ? videoFilters.join(',') : 'null';
+          const graph = '[0:v]' + filters + '[base];[1:v][base]scale2ref=w=iw:h=ih[title][video];[video][title]overlay=0:0[vfinal]';
+          args.push('-filter_complex', graph, '-map', '[vfinal]');
+        } else if (videoFilters.length) args.push('-vf', videoFilters.join(','));
       }
       args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23');
       if ((!mute && !mergeMode) || music) args.push('-c:a', 'aac');
@@ -135,6 +188,7 @@ export default function VideoEditor() {
       }
       await engine.deleteFile(output);
       if (music) await engine.deleteFile(audioInput);
+      if (hasTitle) await engine.deleteFile(titleInput);
       setMessage('Export complete. Your edited MP4 has been downloaded.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Video export failed. Try a smaller video or another browser.');
@@ -142,13 +196,18 @@ export default function VideoEditor() {
   }
 
   return <section className="video-editor panel" id="video-editor">
-    <div className="section-head"><div><span className="eyebrow">FREE CREATOR STUDIO</span><h2>Video Editor</h2><p className="muted">Merge clips · Trim · Music · Filters · Mute · Resize · MP4 export</p></div><span className="free-pill">FREE · OPEN SOURCE</span></div>
+    <div className="section-head"><div><span className="eyebrow">FREE CREATOR STUDIO</span><h2>Video Editor</h2><p className="muted">Merge clips · Titles · Trim · Music · Filters · Mute · Resize · MP4 export</p></div><span className="free-pill">FREE · OPEN SOURCE</span></div>
     <label className="video-upload"><input type="file" accept="video/*" onChange={e => chooseVideo(e.target.files?.[0])}/><span>＋ Choose video</span><small>MP4, MOV, WebM and browser-supported formats</small></label>
     {file && <div className="editor-field clip-merge"><label>Add more clips (up to 5 additional videos)</label><input type="file" accept="video/*" multiple onChange={e => chooseAdditionalClips(e.target.files)}/><small>{additionalClips.length ? (additionalClips.length + ' additional clip(s) selected. Merge order: main video, then added clips.') : 'Select extra clips to merge them after the main video.'}</small>{additionalClips.length > 0 && <button type="button" className="clear-tasks" onClick={() => setAdditionalClips([])}>Clear extra clips</button>}</div>}
     {previewUrl && <div className="video-preview"><video src={previewUrl} controls onLoadedMetadata={e => { const d = e.currentTarget.duration; setDuration(d); setEnd(d); }}/></div>}
     {file && <>
       <label className="video-upload music-upload"><input type="file" accept="audio/*" onChange={e => chooseMusic(e.target.files?.[0])}/><span>♫ {music ? 'Change background music' : '＋ Add background music'}</span><small>{music ? music.name + ' · replaces original audio' : 'Choose an MP3, WAV, AAC or other browser-supported audio file'}</small></label>
       {music && <div className="editor-field music-volume"><label>Background music volume: {musicVolume}%</label><input type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/><button type="button" className="clear-tasks" onClick={()=>setMusic(null)}>Remove music</button></div>}
+      <div className="title-controls">
+        <div className="editor-field"><label>Video title / caption</label><input type="text" maxLength={120} placeholder="Type a title or caption…" value={titleText} onChange={e => setTitleText(e.target.value)}/><small>Text is burned into the exported video.</small></div>
+        <div className="editor-field"><label>Title position</label><select value={titlePosition} onChange={e => setTitlePosition(e.target.value)}><option value="top">Top</option><option value="center">Center</option><option value="bottom">Bottom</option></select></div>
+        <div className="editor-field"><label>Title color</label><select value={titleColor} onChange={e => setTitleColor(e.target.value)}><option value="#ffffff">White</option><option value="#ffe066">Yellow</option><option value="#70e1d0">Mint</option><option value="#ff8a8a">Coral</option></select></div>
+      </div>
       <div className="editor-controls">
         <div className="editor-field"><label>Trim start (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={start} onChange={e=>setStart(Math.max(0, Number(e.target.value)))}/></div>
         <div className="editor-field"><label>Trim end (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={end} onChange={e=>setEnd(Math.max(0, Number(e.target.value)))}/></div>
@@ -160,6 +219,6 @@ export default function VideoEditor() {
     </>}
     {loading && <div className="progress-track"><span style={{width: progress + '%'}}/></div>}
     <p className="editor-message" role="status">{message}</p>
-    <p className="editor-note">Editing runs locally in your browser using FFmpeg WebAssembly. When extra clips are selected, they are merged after the main video, normalized to 720p, and original clip audio is removed; add background music if required. Background music replaces the source audio and loops to the video length. Color filters include warm, cool, vivid, monochrome and soft light. The engine downloads from a public CDN on first export. Large videos need more device memory and processing time.</p>
+    <p className="editor-note">Editing runs locally in your browser using FFmpeg WebAssembly. When extra clips are selected, they are merged after the main video, normalized to 720p, and original clip audio is removed; add background music if required. Background music replaces the source audio and loops to the video length. Text titles can be positioned at the top, center or bottom and are rendered into the exported video. Color filters include warm, cool, vivid, monochrome and soft light. The engine downloads from a public CDN on first export. Large videos need more device memory and processing time.</p>
   </section>;
 }
