@@ -106,6 +106,28 @@ export default function App() {
   const [error, setError] = useState('');
   const [toolSearch, setToolSearch] = useState('');
   const [launcherSearch, setLauncherSearch] = useState('');
+  const [activeWorkspace, setActiveWorkspace] = useState(() => { try { return window.localStorage.getItem('prakash-ai-active-workspace') || 'All'; } catch { return 'All'; } });
+  const [customGroups, setCustomGroups] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem('prakash-ai-custom-groups') || '[]'); } catch { return []; } });
+  const [toolGroups, setToolGroups] = useState<Record<string, string>>(() => { try { return JSON.parse(window.localStorage.getItem('prakash-ai-tool-groups') || '{}'); } catch { return {}; } });
+  const [newGroupName, setNewGroupName] = useState('');
+  useEffect(() => { try { window.localStorage.setItem('prakash-ai-active-workspace', activeWorkspace); } catch { /* Workspace selection is still usable in this session. */ } }, [activeWorkspace]);
+  useEffect(() => { try { window.localStorage.setItem('prakash-ai-custom-groups', JSON.stringify(customGroups)); } catch { /* Custom groups remain usable in this session. */ } }, [customGroups]);
+  useEffect(() => { try { window.localStorage.setItem('prakash-ai-tool-groups', JSON.stringify(toolGroups)); } catch { /* Tool assignments remain usable in this session. */ } }, [toolGroups]);
+  const workspaceForTool = (name: string) => {
+    if (['AI Studio','GitHub Copilot Setup','Task Center'].includes(name)) return 'AI';
+    if (['AI Code Assistant','Project Generator','Technology Directory'].includes(name)) return 'Development';
+    if (['QA Testing Assistant','API Automation Builder','Resume & Interview Coach'].includes(name)) return 'Testing';
+    if (['AWS Learning','DevOps & Linux','Cybersecurity Lab'].includes(name)) return 'Cloud & DevOps';
+    if (name === 'Free Video Editor') return 'Creative';
+    return 'All';
+  };
+  const createWorkspaceGroup = () => {
+    const name = newGroupName.trim();
+    if (!name || ['All','AI','Development','Testing','Cloud & DevOps','Creative'].includes(name) || customGroups.some(group => group.toLowerCase() === name.toLowerCase())) return;
+    setCustomGroups(current => [...current, name]);
+    setActiveWorkspace(name);
+    setNewGroupName('');
+  };
   const [favoriteTools, setFavoriteTools] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem('prakash-ai-favorites') || '[]'); } catch { return []; } });
   const [recentTools, setRecentTools] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem('prakash-ai-recent') || '[]'); } catch { return []; } });
   useEffect(() => { try { window.localStorage.setItem('prakash-ai-favorites', JSON.stringify(favoriteTools)); } catch { /* Local storage optional. */ } }, [favoriteTools]);
@@ -163,12 +185,14 @@ export default function App() {
         <div className="composer"><div className="composer-tools"><select value={provider} onChange={e=>setProvider(e.target.value)} disabled={compare}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option><option value="github-copilot">GitHub Copilot (official SDK)</option></select><span>{compare ? 'Compare sends to both providers' : 'Selected provider'}</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) send();}} placeholder="Ask anything… build code, explain a concept, create test cases…"/><div className="composer-foot"><small>Ctrl/⌘ + Enter to send · Keep API keys on the backend.</small><button onClick={send} disabled={busy || !prompt.trim()}>{busy?'Working…':'Send prompt ↗'}</button></div></div>
       </section><aside className="panel pricing"><span className="eyebrow">EARLY ACCESS CONCEPT</span><h2>Simple launch plan</h2><div className="price">₹0 <small>/ first 10 days</small></div><p>Explore the workspace during the proposed free trial.</p><div className="price secondary">₹99 <small>/ month for next 3 paid months</small></div><p className="muted">Introductory pricing concept only. Billing is not connected. Renewal price will be disclosed before any subscription.</p><div className="divider"/><b>Built for makers</b><p className="muted">AI · Development · Testing · Cloud · Security learning</p></aside></div>
       <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div>
+      <div className="workspace-tabs" role="tablist" aria-label="Tool workspaces">{['All','AI','Development','Testing','Cloud & DevOps','Creative',...customGroups].map(group=><button type="button" role="tab" aria-selected={activeWorkspace===group} className={activeWorkspace===group ? 'workspace-tab active' : 'workspace-tab'} key={group} onClick={()=>setActiveWorkspace(group)}>{group}</button>)}</div>
+      <div className="custom-group-create"><input value={newGroupName} onChange={e=>setNewGroupName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')createWorkspaceGroup();}} placeholder="Create your own workspace group…"/><button type="button" onClick={createWorkspaceGroup} disabled={!newGroupName.trim()}>+ Create group</button></div>
       <div className="tool-shortcuts">
         <div><b>★ Favorites</b><div className="shortcut-list">{favoriteTools.length ? favoriteTools.map(name=><button type="button" key={name} onClick={()=>{const item=launchers.find(entry=>entry[0]===name);if(item)openTool(item[0],item[2]);}}>{name}</button>) : <span className="muted">Star tools to pin them here.</span>}</div></div>
         <div><b>↺ Recently used</b><div className="shortcut-list">{recentTools.length ? recentTools.map(name=><button type="button" key={name} onClick={()=>{const item=launchers.find(entry=>entry[0]===name);if(item)openTool(item[0],item[2]);}}>{name}</button>) : <span className="muted">Your recent tools will appear here.</span>}</div></div>
       </div>
-      <div className="launcher-grid">{launchers.filter(([name,desc])=>(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><div className="launcher-card-wrap" key={name}><a className="launcher-card" href={href} onClick={event=>{event.preventDefault();openTool(name,href);}}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a><button className={favoriteTools.includes(name) ? "favorite-toggle is-favorite" : "favorite-toggle"} type="button" aria-label={favoriteTools.includes(name) ? "Remove "+name+" from favorites" : "Add "+name+" to favorites"} onClick={()=>toggleFavorite(name)}>{favoriteTools.includes(name) ? "★" : "☆"}</button></div>)}</div>
-      {launchers.every(([name,desc])=>!(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())) && <p className="muted">No matching module. Try another keyword.</p>}</section>
+      <div className="launcher-grid">{launchers.filter(([name,desc])=>(activeWorkspace==='All' || (customGroups.includes(activeWorkspace) ? toolGroups[name]===activeWorkspace : workspaceForTool(name)===activeWorkspace)) && (name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><div className="launcher-card-wrap" key={name}><a className="launcher-card" href={href} onClick={event=>{event.preventDefault();openTool(name,href);}}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a><button className={favoriteTools.includes(name) ? "favorite-toggle is-favorite" : "favorite-toggle"} type="button" aria-label={favoriteTools.includes(name) ? "Remove "+name+" from favorites" : "Add "+name+" to favorites"} onClick={()=>toggleFavorite(name)}>{favoriteTools.includes(name) ? "★" : "☆"}</button><select className="tool-group-select" aria-label={"Assign "+name+" to a custom group"} value={toolGroups[name] || ""} onChange={event=>setToolGroups(current=>({...current,[name]:event.target.value}))}><option value="">No group</option>{customGroups.map(group=><option key={group} value={group}>{group}</option>)}</select></div>)}</div>
+      {launchers.every(([name,desc])=>!((activeWorkspace==='All' || (customGroups.includes(activeWorkspace) ? toolGroups[name]===activeWorkspace : workspaceForTool(name)===activeWorkspace)) && (name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase()))) && <p className="muted">No matching module. Try another keyword.</p>}</section>
       <div className={multiWindow ? "multi-window-grid" : "multi-window-stack"}>
       <WindowFrame title="GitHub Copilot Setup"><CopilotSetup /></WindowFrame>
       <WindowFrame title="Task Center"><TaskCenter /></WindowFrame>
