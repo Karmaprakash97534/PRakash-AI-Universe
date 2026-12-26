@@ -14,6 +14,8 @@ import org.springframework.web.client.RestClient;
 @Service
 public class CopilotOAuthService {
   private static final long SESSION_TTL_SECONDS = 8 * 60 * 60;
+  private static final int MAX_PENDING_STATES = 10000;
+  private static final int MAX_SESSIONS = 10000;
   private final SecureRandom random = new SecureRandom();
   private final RestClient http;
   private final Map<String, Long> pendingStates = new ConcurrentHashMap<>();
@@ -36,9 +38,12 @@ public class CopilotOAuthService {
     byte[] bytes = new byte[32];
     random.nextBytes(bytes);
     String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    pendingStates.put(state, Instant.now().getEpochSecond() + 600);
-    pendingStates.entrySet().removeIf(entry -> entry.getValue() < Instant.now().getEpochSecond());
-    if (pendingStates.size() > 10000) throw new IllegalStateException("Too many pending OAuth attempts. Please try again shortly.");
+    long now = Instant.now().getEpochSecond();
+    pendingStates.entrySet().removeIf(entry -> entry.getValue() <= now);
+    sessions.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+    if (pendingStates.size() >= MAX_PENDING_STATES)
+      throw new IllegalStateException("Too many pending OAuth attempts. Please try again shortly.");
+    pendingStates.put(state, now + 600);
     String authorizationUrl = "https://github.com/login/oauth/authorize?client_id=" + url(clientId)
       + "&redirect_uri=" + url(redirectUri) + "&scope=read%3Auser&state=" + url(state);
     return new AuthorizationRequest(authorizationUrl, state);
@@ -62,7 +67,11 @@ public class CopilotOAuthService {
     byte[] bytes = new byte[32];
     random.nextBytes(bytes);
     String sessionId = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    sessions.put(sessionId, new UserToken(token, Instant.now().getEpochSecond() + SESSION_TTL_SECONDS));
+    long now = Instant.now().getEpochSecond();
+    sessions.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+    if (sessions.size() >= MAX_SESSIONS)
+      throw new IllegalStateException("Too many active Copilot sessions. Please try again later.");
+    sessions.put(sessionId, new UserToken(token, now + SESSION_TTL_SECONDS));
     return sessionId;
   }
 
@@ -70,7 +79,7 @@ public class CopilotOAuthService {
     if (sessionId == null || sessionId.isBlank()) return null;
     UserToken stored = sessions.get(sessionId);
     if (stored == null) return null;
-    if (stored.expiresAt() < Instant.now().getEpochSecond()) {
+    if (stored.expiresAt() <= Instant.now().getEpochSecond()) {
       sessions.remove(sessionId);
       return null;
     }
