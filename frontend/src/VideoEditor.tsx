@@ -5,6 +5,8 @@ import { fetchFile, toBlobURL } from '@ffmpeg/util';
 export default function VideoEditor() {
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [music, setMusic] = useState<File | null>(null);
+  const [musicVolume, setMusicVolume] = useState(35);
   const [previewUrl, setPreviewUrl] = useState('');
   const [duration, setDuration] = useState(0);
   const [start, setStart] = useState(0);
@@ -24,11 +26,19 @@ export default function VideoEditor() {
     setMessage('Video loaded. Set your trim points and export.');
   }
 
+  function chooseMusic(selected?: File) {
+    if (!selected) return;
+    if (!selected.type.startsWith('audio/')) { setMessage('Please choose a valid audio file.'); return; }
+    setMusic(selected);
+    setMute(false);
+    setMessage('Background music selected. It will replace the video audio during export.');
+  }
+
   async function loadEngine() {
     if (ffmpegRef.current?.loaded) return ffmpegRef.current;
     setMessage('Loading the free FFmpeg engine (first load may take a little time)…');
     const engine = new FFmpeg();
-    engine.on('progress', ({ progress: value }) => setProgress(Math.max(0, Math.min(100, Math.round(value * 100)))));
+    engine.on('progress', ({ progress: value }) => setProgress(Math.max(0, Math.min(100, Math.round(value * 100))));
     await engine.load({
       coreURL: await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js', 'text/javascript'),
       wasmURL: await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm', 'application/wasm')
@@ -45,14 +55,27 @@ export default function VideoEditor() {
       const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
       const input = 'source.' + ext;
       const output = 'prakash-edited.mp4';
+      const audioExt = (music?.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const audioInput = 'background.' + audioExt;
       try { await engine.deleteFile(input); } catch { /* no previous input file */ }
       try { await engine.deleteFile(output); } catch { /* no previous output file */ }
+      try { await engine.deleteFile(audioInput); } catch { /* no previous audio file */ }
       await engine.writeFile(input, await fetchFile(file));
       const args = ['-i', input];
+      if (music) {
+        await engine.writeFile(audioInput, await fetchFile(music));
+        args.push('-stream_loop', '-1', '-i', audioInput);
+      }
       if (end > start && end > 0) args.push('-ss', String(start), '-t', String(end - start));
-      if (mute) args.push('-an');
+      if (music) {
+        args.push('-map', '0:v:0', '-map', '1:a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
+      } else if (mute) {
+        args.push('-an');
+      }
       if (width !== 'original') args.push('-vf', 'scale=' + width + ':-2');
-      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', output);
+      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23');
+      if (!mute || music) args.push('-c:a', 'aac');
+      args.push(output);
       await engine.exec(args);
       const data = await engine.readFile(output);
       const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(data);
@@ -60,6 +83,7 @@ export default function VideoEditor() {
       const link = document.createElement('a'); link.href = url; link.download = output; link.click();
       URL.revokeObjectURL(url);
       await engine.deleteFile(input); await engine.deleteFile(output);
+      if (music) await engine.deleteFile(audioInput);
       setMessage('Export complete. Your edited MP4 has been downloaded.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Video export failed. Try a smaller video or another browser.');
@@ -67,18 +91,22 @@ export default function VideoEditor() {
   }
 
   return <section className="video-editor panel" id="video-editor">
-    <div className="section-head"><div><span className="eyebrow">FREE CREATOR STUDIO</span><h2>Video Editor</h2><p className="muted">Trim · Mute · Resize · MP4 export</p></div><span className="free-pill">FREE · OPEN SOURCE</span></div>
+    <div className="section-head"><div><span className="eyebrow">FREE CREATOR STUDIO</span><h2>Video Editor</h2><p className="muted">Trim · Music · Mute · Resize · MP4 export</p></div><span className="free-pill">FREE · OPEN SOURCE</span></div>
     <label className="video-upload"><input type="file" accept="video/*" onChange={e => chooseVideo(e.target.files?.[0])}/><span>＋ Choose video</span><small>MP4, MOV, WebM and browser-supported formats</small></label>
     {previewUrl && <div className="video-preview"><video src={previewUrl} controls onLoadedMetadata={e => { const d = e.currentTarget.duration; setDuration(d); setEnd(d); }}/></div>}
-    {file && <div className="editor-controls">
-      <div className="editor-field"><label>Trim start (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={start} onChange={e=>setStart(Math.max(0, Number(e.target.value)))}/></div>
-      <div className="editor-field"><label>Trim end (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={end} onChange={e=>setEnd(Math.max(0, Number(e.target.value)))}/></div>
-      <div className="editor-field"><label>Output size</label><select value={width} onChange={e=>setWidth(e.target.value)}><option value="original">Original size</option><option value="1920">1080p width</option><option value="1280">720p width</option><option value="854">480p width</option></select></div>
-      <label className="mute-toggle"><input type="checkbox" checked={mute} onChange={e=>setMute(e.target.checked)}/> Remove audio</label>
-      <button className="export-button" disabled={loading || (end > 0 && end <= start)} onClick={exportVideo}>{loading ? 'Processing…' : 'Export edited MP4 ↓'}</button>
-    </div>}
+    {file && <>
+      <label className="video-upload music-upload"><input type="file" accept="audio/*" onChange={e => chooseMusic(e.target.files?.[0])}/><span>♫ {music ? 'Change background music' : '＋ Add background music'}</span><small>{music ? music.name + ' · replaces the video's original audio' : 'Choose an MP3, WAV, AAC or other browser-supported audio file'}</small></label>
+      {music && <div className="editor-field music-volume"><label>Background music volume: {musicVolume}%</label><input type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/><button type="button" className="clear-tasks" onClick={()=>setMusic(null)}>Remove music</button></div>}
+      <div className="editor-controls">
+        <div className="editor-field"><label>Trim start (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={start} onChange={e=>setStart(Math.max(0, Number(e.target.value)))}/></div>
+        <div className="editor-field"><label>Trim end (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={end} onChange={e=>setEnd(Math.max(0, Number(e.target.value)))}/></div>
+        <div className="editor-field"><label>Output size</label><select value={width} onChange={e=>setWidth(e.target.value)}><option value="original">Original size</option><option value="1920">1080p width</option><option value="1280">720p width</option><option value="854">480p width</option></select></div>
+        {!music && <label className="mute-toggle"><input type="checkbox" checked={mute} onChange={e=>setMute(e.target.checked)}/> Remove audio</label>}
+        <button className="export-button" disabled={loading || (end > 0 && end <= start)} onClick={exportVideo}>{loading ? 'Processing…' : 'Export edited MP4 ↓'}</button>
+      </div>
+    </>}
     {loading && <div className="progress-track"><span style={{width: progress + '%'}}/></div>}
     <p className="editor-message" role="status">{message}</p>
-    <p className="editor-note">Editing runs locally in your browser using FFmpeg WebAssembly. The engine downloads from a public CDN on first export. Large videos need more device memory and processing time.</p>
+    <p className="editor-note">Editing runs locally in your browser using FFmpeg WebAssembly. Background music replaces the source audio and loops to the video length. The engine downloads from a public CDN on first export. Large videos need more device memory and processing time.</p>
   </section>;
 }
