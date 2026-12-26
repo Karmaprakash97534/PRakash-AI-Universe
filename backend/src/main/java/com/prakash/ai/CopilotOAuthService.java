@@ -30,18 +30,22 @@ public class CopilotOAuthService {
     return !clientId.isBlank() && !clientSecret.isBlank();
   }
 
-  public String createAuthorizationUrl() {
+  public AuthorizationRequest createAuthorizationRequest() {
     if (!isConfigured()) throw new IllegalStateException("GitHub OAuth is not configured. Set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET on the backend.");
     byte[] bytes = new byte[32];
     random.nextBytes(bytes);
     String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     pendingStates.put(state, Instant.now().getEpochSecond() + 600);
-    String separator = "https://github.com/login/oauth/authorize?client_id=" + url(clientId)
+    pendingStates.entrySet().removeIf(entry -> entry.getValue() < Instant.now().getEpochSecond());
+    if (pendingStates.size() > 10000) throw new IllegalStateException("Too many pending OAuth attempts. Please try again shortly.");
+    String authorizationUrl = "https://github.com/login/oauth/authorize?client_id=" + url(clientId)
       + "&redirect_uri=" + url(redirectUri) + "&scope=read%3Auser&state=" + url(state);
-    return separator;
+    return new AuthorizationRequest(authorizationUrl, state);
   }
 
-  public String exchangeCode(String code, String state) {
+  public String exchangeCode(String code, String state, String browserState) {
+    if (state == null || !state.equals(browserState))
+      throw new IllegalArgumentException("OAuth state did not match this browser session. Please restart the connection.");
     Long expires = pendingStates.remove(state);
     if (expires == null || expires < Instant.now().getEpochSecond())
       throw new IllegalArgumentException("OAuth state is invalid or expired. Please start the connection again.");
@@ -84,5 +88,6 @@ public class CopilotOAuthService {
     return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
   }
 
+  public record AuthorizationRequest(String url, String state) {}
   private record UserToken(String token, long expiresAt) {}
 }
