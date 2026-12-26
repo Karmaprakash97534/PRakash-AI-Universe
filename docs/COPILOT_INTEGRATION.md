@@ -73,3 +73,8 @@ The API now applies a process-local fixed-window limit of 30 chat requests per r
 ## Rate limiter implementation note (2026-12-27)
 
 The API controller now receives the rate limiter through Spring dependency injection so the application shares one limiter service across controller requests. The limiter serializes updates to its bounded in-memory key map, expires each key according to its own window, and throttles full-map cleanup to avoid scanning the entire map on every request. This remains process-local: it does not coordinate limits across multiple backend replicas and is not a replacement for Redis-backed quotas or edge protection.
+
+
+## Session lifecycle tests (2026-12-27)
+
+Added unit coverage confirming expired user sessions are rejected and removed when accessed, and logout invalidates the local session immediately even when GitHub OAuth credentials are not configured (the remote revocation request is therefore skipped). These tests cover the current in-memory lifecycle only; they do not establish persistence across restarts, encryption at rest, or multi-instance session sharing.
