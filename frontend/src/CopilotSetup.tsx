@@ -7,6 +7,8 @@ type CopilotStatus = {
   authMode: string;
   cliCommand: string;
   liveRequestsEnabled: boolean;
+  sdkIntegrated: boolean;
+  runtimeStarted: boolean;
   message: string;
 };
 
@@ -29,7 +31,7 @@ export default function CopilotSetup() {
   }, []);
 
   return <section className="copilot-setup panel" id="copilot-setup">
-    <div className="section-head"><div><span className="eyebrow">OPTIONAL PROVIDER · OFFICIAL SDK</span><h2>GitHub Copilot connection</h2><p className="muted">Prepare a secure, user-authorized Copilot SDK setup.</p></div><span className="status">SETUP</span></div>
+    <div className="section-head"><div><span className="eyebrow">OPTIONAL PROVIDER · OFFICIAL SDK</span><h2>GitHub Copilot connection</h2><p className="muted">Use the official Java SDK through the Spring Boot backend.</p></div><span className="status">SETUP</span></div>
     {error && <p className="copilot-warning" role="alert">{error}</p>}
     {!status && !error && <p className="muted">Checking backend configuration…</p>}
     {status && <>
@@ -37,16 +39,16 @@ export default function CopilotSetup() {
       <p>{status.message}</p>
       <div className="copilot-facts">
         <div><small>Authentication</small><b>{status.authenticationConfigured ? 'Environment token detected' : 'Interactive CLI login required'}</b></div>
-        <div><small>CLI command</small><b>{status.cliCommand}</b></div>
+        <div><small>SDK runtime</small><b>{status.runtimeStarted ? "Started" : "Starts on first request"}</b></div>
         <div><small>Live AI requests</small><b>{status.liveRequestsEnabled ? 'Enabled' : 'Not enabled'}</b></div>
       </div>
       <div className="copilot-checklist"><b>Setup checklist</b><ol>
-        <li>Install the official GitHub Copilot CLI and authenticate with an eligible account.</li>
-        <li>For server deployments, use a per-user OAuth token or an organization-approved server-to-server setup.</li>
+        <li>Authenticate the backend runtime with an eligible Copilot account (interactive sign-in or supported token environment variable).</li>
+        <li>For multi-user hosting, implement GitHub OAuth and pass each user's token to an isolated session.</li>
         <li>Set secrets only in backend environment variables: COPILOT_GITHUB_TOKEN or supported GitHub token variables.</li>
-        <li>Set COPILOT_ENABLED=true only after the CLI, authentication, policy and billing configuration are verified.</li>
+        <li>Set COPILOT_ENABLED=true only after verifying runtime platform, authentication, policy and billing.</li>
       </ol></div>
-      <p className="copilot-warning">Status endpoint reports configuration only. It does not validate the token, start the CLI, or send prompts. Live Copilot requests are deliberately disabled until an authenticated SDK session is implemented and tested.</p>
+      <p className="copilot-warning">The official Java SDK is integrated. The runtime starts lazily on the first request when enabled. This status does not validate account entitlement or token validity; live requests still require a working backend runtime and eligible authentication.</p>
     </>}
   </section>;
 }
