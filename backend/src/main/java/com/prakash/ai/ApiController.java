@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 @CrossOrigin(origins = "*")
 public class ApiController {
   private static final String COPILOT_SESSION_COOKIE = "PRAKASH_COPILOT_SESSION";
+  private static final String COPILOT_OAUTH_STATE_COOKIE = "PRAKASH_COPILOT_OAUTH_STATE";
   private final AiProviderService ai;
   private final CopilotProviderService copilot;
   private final CopilotOAuthService copilotOAuth;
@@ -59,22 +60,30 @@ public class ApiController {
   @GetMapping("/copilot/oauth/start")
   public ResponseEntity<Void> startCopilotOAuth() {
     try {
-      return ResponseEntity.status(HttpStatus.FOUND)
-        .location(URI.create(copilotOAuth.createAuthorizationUrl())).build();
+      var authorization = copilotOAuth.createAuthorizationRequest();
+      ResponseCookie stateCookie = ResponseCookie.from(COPILOT_OAUTH_STATE_COOKIE, authorization.state())
+        .httpOnly(true).secure(secureCookie).sameSite("Lax").path("/api/copilot/oauth")
+        .maxAge(java.time.Duration.ofMinutes(10)).build();
+      return ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.SET_COOKIE, stateCookie.toString())
+        .location(URI.create(authorization.url())).build();
     } catch (IllegalStateException ex) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
   }
 
   @GetMapping("/copilot/oauth/callback")
-  public ResponseEntity<Void> copilotOAuthCallback(@RequestParam String code, @RequestParam String state) {
+  public ResponseEntity<Void> copilotOAuthCallback(@RequestParam String code, @RequestParam String state, HttpServletRequest request) {
     try {
-      String sessionId = copilotOAuth.exchangeCode(code, state);
+      String browserState = cookieValue(request, COPILOT_OAUTH_STATE_COOKIE);
+      String sessionId = copilotOAuth.exchangeCode(code, state, browserState);
       ResponseCookie cookie = ResponseCookie.from(COPILOT_SESSION_COOKIE, sessionId)
         .httpOnly(true).secure(secureCookie).sameSite("Lax").path("/api")
         .maxAge(java.time.Duration.ofHours(8)).build();
+      ResponseCookie clearState = ResponseCookie.from(COPILOT_OAUTH_STATE_COOKIE, "")
+        .httpOnly(true).secure(secureCookie).sameSite("Lax").path("/api/copilot/oauth")
+        .maxAge(java.time.Duration.ZERO).build();
       return ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.SET_COOKIE, cookie.toString())
-        .location(URI.create(frontendUrl)).build();
+        .header(HttpHeaders.SET_COOKIE, clearState.toString()).location(URI.create(frontendUrl)).build();
     } catch (IllegalArgumentException ex) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
     } catch (RuntimeException ex) {
