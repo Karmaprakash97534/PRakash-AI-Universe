@@ -17,6 +17,7 @@ public class RequestRateLimitService {
     if (key == null || key.isBlank() || limit < 1 || windowMillis < 1) return false;
     long now = System.currentTimeMillis();
     windows.entrySet().removeIf(entry -> now - entry.getValue().startedAt() >= windowMillis);
+    if (!windows.containsKey(key) && windows.size() >= MAX_KEYS) return false;
     AtomicBoolean allowed = new AtomicBoolean(false);
     windows.compute(key, (ignored, current) -> {
       Window window = current;
