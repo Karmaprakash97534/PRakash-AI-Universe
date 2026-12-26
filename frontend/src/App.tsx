@@ -110,6 +110,55 @@ export default function App() {
   const [customGroups, setCustomGroups] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem('prakash-ai-custom-groups') || '[]'); } catch { return []; } });
   const [toolGroups, setToolGroups] = useState<Record<string, string>>(() => { try { return JSON.parse(window.localStorage.getItem('prakash-ai-tool-groups') || '{}'); } catch { return {}; } });
   const [newGroupName, setNewGroupName] = useState('');
+  const [settingsMessage, setSettingsMessage] = useState('');
+  const settingsFileRef = useRef<HTMLInputElement | null>(null);
+  const renameWorkspaceGroup = (oldName: string) => {
+    const nextName = window.prompt('Rename workspace group', oldName)?.trim();
+    if (!nextName || nextName === oldName || ['All','AI','Development','Testing','Cloud & DevOps','Creative'].includes(nextName) || customGroups.some(group => group !== oldName && group.toLowerCase() === nextName.toLowerCase())) return;
+    setCustomGroups(current => current.map(group => group === oldName ? nextName : group));
+    setToolGroups(current => Object.fromEntries(Object.entries(current).map(([tool, group]) => [tool, group === oldName ? nextName : group])));
+    if (activeWorkspace === oldName) setActiveWorkspace(nextName);
+  };
+  const deleteWorkspaceGroup = (name: string) => {
+    if (!window.confirm('Delete "' + name + '"? Tool assignments in this group will be cleared.')) return;
+    setCustomGroups(current => current.filter(group => group !== name));
+    setToolGroups(current => Object.fromEntries(Object.entries(current).filter(([, group]) => group !== name)));
+    if (activeWorkspace === name) setActiveWorkspace('All');
+  };
+  const exportWorkspaceSettings = () => {
+    const keys = ['prakash-ai-active-workspace','prakash-ai-custom-groups','prakash-ai-tool-groups','prakash-ai-favorites','prakash-ai-recent','prakash-ai-layout'];
+    const settings: Record<string, string> = {};
+    keys.forEach(key => { const value = window.localStorage.getItem(key); if (value !== null) settings[key] = value; });
+    Object.keys(window.localStorage).filter(key => key.startsWith('prakash-ai-window:')).forEach(key => { const value = window.localStorage.getItem(key); if (value !== null) settings[key] = value; });
+    const blob = new Blob([JSON.stringify({ app: 'PRakash AI Universe', version: 1, exportedAt: new Date().toISOString(), settings }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'prakash-ai-workspace-settings.json'; link.click(); URL.revokeObjectURL(url);
+    setSettingsMessage('Workspace settings exported.');
+  };
+  const importWorkspaceSettings = async (file?: File) => {
+    if (!file) return;
+    if (file.size > 1024 * 1024) { setSettingsMessage('Import file is too large (1 MB maximum).'); return; }
+    try {
+      const parsed = JSON.parse(await file.text()) as { app?: string; version?: number; settings?: Record<string, unknown> };
+      if (parsed.app !== 'PRakash AI Universe' || parsed.version !== 1 || !parsed.settings || typeof parsed.settings !== 'object' || Array.isArray(parsed.settings)) throw new Error('This is not a supported workspace backup.');
+      const allowed = new Set(['prakash-ai-active-workspace','prakash-ai-custom-groups','prakash-ai-tool-groups','prakash-ai-favorites','prakash-ai-recent','prakash-ai-layout']);
+      const settings = parsed.settings;
+      for (const [key, value] of Object.entries(settings)) {
+        if (!allowed.has(key) && !key.startsWith('prakash-ai-window:')) continue;
+        if (typeof value !== 'string') throw new Error('Invalid setting value.');
+        if (key === 'prakash-ai-custom-groups') { const groups = JSON.parse(value); if (!Array.isArray(groups) || groups.some(item => typeof item !== 'string')) throw new Error('Invalid workspace groups.'); }
+        if (key === 'prakash-ai-tool-groups') { const groups = JSON.parse(value); if (!groups || typeof groups !== 'object' || Array.isArray(groups)) throw new Error('Invalid tool assignments.'); }
+        if (key === 'prakash-ai-favorites' || key === 'prakash-ai-recent') { const items = JSON.parse(value); if (!Array.isArray(items) || items.some(item => typeof item !== 'string')) throw new Error('Invalid shortcuts.'); }
+        if (key.startsWith('prakash-ai-window:')) { const prefs = JSON.parse(value); if (!prefs || typeof prefs !== 'object') throw new Error('Invalid window preferences.'); }
+      }
+      Object.entries(settings).forEach(([key, value]) => { if ((allowed.has(key) || key.startsWith('prakash-ai-window:')) && typeof value === 'string') window.localStorage.setItem(key, value); });
+      setSettingsMessage('Settings imported. Reloading workspace…'); window.location.reload();
+    } catch (error) { setSettingsMessage(error instanceof Error ? error.message : 'Could not import settings.'); }
+  };
+  const resetDashboard = () => {
+    if (!window.confirm('Reset dashboard layout, groups, favorites, recent tools and window positions?')) return;
+    Object.keys(window.localStorage).filter(key => key.startsWith('prakash-ai-')).forEach(key => window.localStorage.removeItem(key));
+    window.location.reload();
+  };
   useEffect(() => { try { window.localStorage.setItem('prakash-ai-active-workspace', activeWorkspace); } catch { /* Workspace selection is still usable in this session. */ } }, [activeWorkspace]);
   useEffect(() => { try { window.localStorage.setItem('prakash-ai-custom-groups', JSON.stringify(customGroups)); } catch { /* Custom groups remain usable in this session. */ } }, [customGroups]);
   useEffect(() => { try { window.localStorage.setItem('prakash-ai-tool-groups', JSON.stringify(toolGroups)); } catch { /* Tool assignments remain usable in this session. */ } }, [toolGroups]);
@@ -187,6 +236,7 @@ export default function App() {
       <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div>
       <div className="workspace-tabs" role="tablist" aria-label="Tool workspaces">{['All','AI','Development','Testing','Cloud & DevOps','Creative',...customGroups].map(group=><button type="button" role="tab" aria-selected={activeWorkspace===group} className={activeWorkspace===group ? 'workspace-tab active' : 'workspace-tab'} key={group} onClick={()=>setActiveWorkspace(group)}>{group}</button>)}</div>
       <div className="custom-group-create"><input value={newGroupName} onChange={e=>setNewGroupName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')createWorkspaceGroup();}} placeholder="Create your own workspace group…"/><button type="button" onClick={createWorkspaceGroup} disabled={!newGroupName.trim()}>+ Create group</button></div>
+      <div className="workspace-management"><div className="workspace-group-list">{customGroups.map(group=><div className="workspace-group-item" key={group}><span>{group}</span><button type="button" onClick={()=>renameWorkspaceGroup(group)}>Rename</button><button type="button" onClick={()=>deleteWorkspaceGroup(group)}>Delete</button></div>)}</div><div className="workspace-settings-actions"><button type="button" onClick={exportWorkspaceSettings}>Export settings</button><button type="button" onClick={()=>settingsFileRef.current?.click()}>Import settings</button><button type="button" className="reset-dashboard" onClick={resetDashboard}>Reset dashboard</button><input ref={settingsFileRef} type="file" accept="application/json,.json" hidden onChange={event=>{void importWorkspaceSettings(event.target.files?.[0]);event.currentTarget.value='';}}/></div>{settingsMessage && <p className="workspace-settings-message" role="status">{settingsMessage}</p>}</div>
       <div className="tool-shortcuts">
         <div><b>★ Favorites</b><div className="shortcut-list">{favoriteTools.length ? favoriteTools.map(name=><button type="button" key={name} onClick={()=>{const item=launchers.find(entry=>entry[0]===name);if(item)openTool(item[0],item[2]);}}>{name}</button>) : <span className="muted">Star tools to pin them here.</span>}</div></div>
         <div><b>↺ Recently used</b><div className="shortcut-list">{recentTools.length ? recentTools.map(name=><button type="button" key={name} onClick={()=>{const item=launchers.find(entry=>entry[0]===name);if(item)openTool(item[0],item[2]);}}>{name}</button>) : <span className="muted">Your recent tools will appear here.</span>}</div></div>
