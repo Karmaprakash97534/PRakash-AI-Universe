@@ -23,6 +23,8 @@ export default function TaskCenter() {
   const [tasks, setTasks] = useState<TaskItem[]>(readHistory);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [filter, setFilter] = useState<'All' | TaskStatus>('All');
+  const visibleTasks = tasks.filter(task => filter === 'All' || task.status === filter);
 
   useEffect(() => {
     try { window.localStorage.setItem(HISTORY_KEY, JSON.stringify(tasks.slice(0, MAX_HISTORY))); }
@@ -84,6 +86,14 @@ export default function TaskCenter() {
     } finally { setBusy(false); }
   }
 
+  function exportHistory() {
+    const rows = tasks.map(task => ({ id: task.id, createdAt: task.createdAt, provider: task.provider, status: task.status, prompt: task.prompt, answer: task.answer }));
+    const blob = new Blob([JSON.stringify({ app: 'PRakash AI Universe', exportedAt: new Date().toISOString(), tasks: rows }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'prakash-ai-task-history.json'; link.click(); URL.revokeObjectURL(url);
+    setNotice('Task history exported as JSON.');
+  }
+
   function copyResult(answer: string) {
     void navigator.clipboard?.writeText(answer).then(() => setNotice('Result copied.')).catch(() => setNotice('Could not copy automatically; select the result text to copy.'));
   }
@@ -93,12 +103,13 @@ export default function TaskCenter() {
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
       <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\\nCreate 5 Selenium test cases for login\\nReview this REST API design'} rows={5} disabled={busy}/></label>
-      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
+      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
     {notice && <p className="task-notice" role="status">{notice}</p>}
     <div className="task-summary"><span>{tasks.length} saved</span><span>{tasks.filter(task => task.status === 'Completed').length} completed</span><span>{tasks.filter(task => task.status === 'Failed').length} failed</span></div>
+    <div className="task-filters" role="group" aria-label="Filter tasks">{(['All', 'Queued', 'Running', 'Completed', 'Failed'] as const).map(value => <button type="button" key={value} className={filter === value ? 'task-filter active' : 'task-filter'} onClick={() => setFilter(value)}>{value} ({value === 'All' ? tasks.length : tasks.filter(task => task.status === value).length})</button>)}</div>
     <div className="task-list">
-      {tasks.length === 0 ? <p className="editor-note">Your task results will appear here. Try separate prompts for coding, explanations, and test-case generation.</p> : tasks.map(task => <article className="task-item" key={task.id}><div className="task-title"><b>{task.prompt}</b><span className={'task-status ' + task.status.toLowerCase()}>{task.status}</span></div><div className="task-meta"><span>{task.provider} · {new Date(task.createdAt).toLocaleString()}</span><div>{task.status === 'Failed' && <button type="button" className="task-mini-action" onClick={() => retryTask(task)} disabled={busy}>Retry</button>} {task.answer && task.status === 'Completed' && <button type="button" className="task-mini-action" onClick={() => copyResult(task.answer)}>Copy result</button>} <button type="button" className="task-mini-action" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))} disabled={busy}>Remove</button></div></div>{task.answer && <p>{task.answer}</p>}</article>)}
+      {tasks.length === 0 ? <p className="editor-note">Your task results will appear here. Try separate prompts for coding, explanations, and test-case generation.</p> : visibleTasks.length === 0 ? <p className="editor-note">No tasks in this status.</p> : visibleTasks.map(task => <article className="task-item" key={task.id}><div className="task-title"><b>{task.prompt}</b><span className={'task-status ' + task.status.toLowerCase()}>{task.status}</span></div><div className="task-meta"><span>{task.provider} · {new Date(task.createdAt).toLocaleString()}</span><div>{task.status === 'Failed' && <button type="button" className="task-mini-action" onClick={() => retryTask(task)} disabled={busy}>Retry</button>} {task.answer && task.status === 'Completed' && <button type="button" className="task-mini-action" onClick={() => copyResult(task.answer)}>Copy result</button>} <button type="button" className="task-mini-action" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))} disabled={busy}>Remove</button></div></div>{task.answer && <p>{task.answer}</p>}</article>)}
     </div>
     <p className="task-storage-note">History is stored only in this browser on this device. Tasks do not continue running after you close or refresh the page.</p>
   </section>;
