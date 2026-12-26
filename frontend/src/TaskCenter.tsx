@@ -107,7 +107,7 @@ export default function TaskCenter() {
     const columns = ['id', 'createdAt', 'provider', 'status', 'prompt', 'answer'] as const;
     const quote = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
     const rows = [columns.join(','), ...tasks.map(task => columns.map(column => quote(task[column])).join(','))];
-    const blob = new Blob([`\\uFEFF${rows.join('\\r\\n')}`], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${rows.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = 'prakash-ai-task-history.csv'; link.click(); URL.revokeObjectURL(url);
     setNotice('Task history exported as CSV.');
