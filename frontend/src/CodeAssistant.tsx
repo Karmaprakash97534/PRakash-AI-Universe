@@ -51,7 +51,7 @@ export default function CodeAssistant() {
     <div className="section-head"><div><span className="eyebrow">DEVELOPER WORKBENCH</span><h2>AI Code Assistant</h2><p className="muted">Generate · Explain · Debug · Test across 30+ languages and formats.</p></div><span className="free-pill">PROVIDER-POWERED</span></div>
     <div className="code-compose">
       <div className="code-options">
-        <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
+        <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option><option value="github-copilot">GitHub Copilot (official SDK)</option></select></label>
         <label className="editor-field"><span>Language</span><select value={language} onChange={event => setLanguage(event.target.value)} disabled={busy}>{languages.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
         <label className="editor-field"><span>Action</span><select value={action} onChange={event => setAction(event.target.value)} disabled={busy}>{actions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
       </div>
