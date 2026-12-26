@@ -94,6 +94,29 @@ export default function TaskCenter() {
     setNotice('Task history exported as JSON.');
   }
 
+  async function importHistory(file?: File) {
+    if (!file) return;
+    try {
+      if (file.size > 1024 * 1024) throw new Error('Backup file must be 1 MB or smaller.');
+      const parsed = JSON.parse(await file.text());
+      if (parsed?.app !== 'PRakash AI Universe' || !Array.isArray(parsed.tasks)) throw new Error('This is not a valid PRakash AI Universe task backup.');
+      const imported: TaskItem[] = parsed.tasks.filter((item: unknown): item is TaskItem => {
+        if (!item || typeof item !== 'object') return false;
+        const task = item as Partial<TaskItem>;
+        return typeof task.id === 'number' && typeof task.prompt === 'string'
+          && ['Queued', 'Running', 'Completed', 'Failed'].includes(task.status || '')
+          && typeof task.answer === 'string' && typeof task.provider === 'string' && typeof task.createdAt === 'string';
+      }).map((task: TaskItem) => task.status === 'Running' || task.status === 'Queued'
+        ? { ...task, status: 'Failed' as TaskStatus, answer: 'Imported from backup; retry this task to run it again.' }
+        : task);
+      if (!imported.length) throw new Error('No valid tasks were found in this backup.');
+      setTasks(current => [...imported, ...current.filter(existing => !imported.some(item => item.id === existing.id))].slice(0, MAX_HISTORY));
+      setNotice(`Imported ${Math.min(imported.length, MAX_HISTORY)} task records. Latest 30 are retained.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not import this backup.');
+    }
+  }
+
   function copyResult(answer: string) {
     void navigator.clipboard?.writeText(answer).then(() => setNotice('Result copied.')).catch(() => setNotice('Could not copy automatically; select the result text to copy.'));
   }
@@ -103,7 +126,7 @@ export default function TaskCenter() {
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
       <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\\nCreate 5 Selenium test cases for login\\nReview this REST API design'} rows={5} disabled={busy}/></label>
-      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
+      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><label className="clear-tasks task-import-label">Import JSON<input type="file" accept="application/json,.json" onChange={event => { void importHistory(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={busy} /></label> <button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
     {notice && <p className="task-notice" role="status">{notice}</p>}
     <div className="task-summary"><span>{tasks.length} saved</span><span>{tasks.filter(task => task.status === 'Completed').length} completed</span><span>{tasks.filter(task => task.status === 'Failed').length} failed</span></div>
