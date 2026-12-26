@@ -11,7 +11,7 @@ import ApiFrameworkBuilder from './ApiFrameworkBuilder';
 import CareerCoach from './CareerCoach';
 
 const groups = {
-  'Programming': 'Java · Python · JavaScript · TypeScript · C · C++ · C# · Go · Rust · PHP · Ruby · Kotlin · Swift · Dart · SQL · Bash',
+  'Programming': 'Java · Python · JavaScript · TypeScript · C · C++ · C# · Go · Rust · PHP · Ruby · Kotlin · Swift · Dart · R · Scala · Elixir · Clojure · Haskell · Lua · Perl · SQL · PL/SQL · GraphQL · HTML · CSS · Bash · PowerShell · Solidity · YAML · JSON',
   'Frontend & Backend': 'React · Angular · Vue · Next.js · Node.js · Express · Spring Boot · Django · Flask · FastAPI · .NET · Laravel',
   'DevOps': 'Git · GitHub · GitLab · Docker · Kubernetes · Jenkins · GitHub Actions · Terraform · Ansible · Prometheus · Grafana · Maven · Gradle',
   'AWS & Cloud': 'EC2 · S3 · IAM · VPC · Lambda · RDS · DynamoDB · CloudWatch · ECS · EKS · Route 53 · API Gateway · Azure · Google Cloud',
