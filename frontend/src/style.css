@@ -37,3 +37,21 @@
 
 /* Multi-window workspace: independent module panels tiled in one browser view. */
 .header-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}.layout-toggle{background:#18223a;border:1px solid #465477;color:#dce5ff;border-radius:9px;padding:9px 12px;font:600 11px 'DM Sans',sans-serif;cursor:pointer}.layout-toggle:hover{border-color:#8b7bff;color:#fff}.multi-window-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;margin-top:24px}.multi-window-grid>*{min-width:0;min-height:220px;margin-top:0!important;max-height:720px;overflow:auto;scrollbar-width:thin;scrollbar-color:#465477 #0b1223}.multi-window-grid .directory{margin-top:0}.multi-window-stack{display:block}.multi-window-stack>*{margin-top:24px}.multi-window-grid .section-head{align-items:flex-start}.multi-window-grid .panel{height:100%}@media(min-width:1250px){.multi-window-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:850px){.multi-window-grid{grid-template-columns:1fr}.multi-window-grid>*{max-height:none;overflow:visible}}@media(max-width:620px){.header-actions{align-items:flex-end;flex-direction:column}.layout-toggle{font-size:10px;padding:8px 10px}}
+
+
+/* Window manager controls: tools stay mounted while minimized or closed. */
+.workspace-window{min-width:0;min-height:0;background:#0e1729;border:1px solid #34415f;border-radius:15px;overflow:hidden;box-shadow:0 10px 28px #03071355}
+.window-chrome{height:40px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 0 14px;background:#18233b;border-bottom:1px solid #34415f}
+.window-caption{display:flex;align-items:center;gap:9px;color:#dce5ff;font-size:11px;font-weight:700;letter-spacing:.2px;min-width:0}
+.window-indicator{width:7px;height:7px;border-radius:50%;background:#67d9c1;box-shadow:0 0 9px #67d9c177}
+.window-controls{display:flex;align-items:center;gap:5px}
+.window-controls button{width:25px;height:24px;border:1px solid #3b4968;border-radius:6px;background:#202d48;color:#c8d4ef;font-size:15px;line-height:1;cursor:pointer}
+.window-controls button:hover{background:#354568;color:#fff}.window-controls button:last-child:hover{background:#713d50;border-color:#a65d75}
+.window-content{min-width:0}.window-content>*{margin-top:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.window-content .panel,.window-content .directory{padding:18px}.window-content .section-head{gap:10px}
+.window-restore{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:#8e9ab7;font-size:12px}
+.window-restore button{background:#263456;border:1px solid #485b85;border-radius:8px;color:#e1e9ff;padding:8px 12px;font-size:11px;cursor:pointer}
+.workspace-window.is-maximized{grid-column:1/-1;min-height:360px}.workspace-window.is-maximized .window-content{max-height:75vh;overflow:auto}
+.workspace-window.is-collapsed{min-height:0}.multi-window-grid>.workspace-window{max-height:none;overflow:hidden}
+.multi-window-grid>.workspace-window .window-content{max-height:680px;overflow:auto;scrollbar-width:thin;scrollbar-color:#465477 #0b1223}
+@media(max-width:850px){.workspace-window.is-maximized{grid-column:auto}.multi-window-grid>.workspace-window .window-content{max-height:none;overflow:visible}}
