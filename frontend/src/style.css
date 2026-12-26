@@ -87,3 +87,16 @@
 .custom-group-create button:disabled{opacity:.45;cursor:not-allowed}
 .tool-group-select{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 16px);border:1px solid var(--line,#29334b);border-radius:7px;background:#141b2b;color:inherit;padding:4px;font-size:10px}
 .launcher-card-wrap .launcher-card{padding-bottom:42px}
+
+
+/* Workspace group management and portable settings controls. */
+.workspace-management{display:grid;gap:10px;margin:0 0 16px;padding:12px;border:1px solid var(--line,#29334b);border-radius:12px;background:rgba(255,255,255,.02)}
+.workspace-group-list{display:flex;flex-wrap:wrap;gap:7px}
+.workspace-group-item{display:flex;align-items:center;gap:7px;padding:5px 7px 5px 10px;border:1px solid var(--line,#29334b);border-radius:9px;font-size:11px}
+.workspace-group-item span{font-weight:600;color:#dce5ff}
+.workspace-group-item button,.workspace-settings-actions button{border:1px solid #3a4868;border-radius:7px;background:#18233b;color:#c8d4ef;padding:6px 9px;font-size:10px;cursor:pointer}
+.workspace-group-item button:hover,.workspace-settings-actions button:hover{border-color:#8797ff;color:#fff}
+.workspace-settings-actions{display:flex;flex-wrap:wrap;gap:8px}
+.workspace-settings-actions .reset-dashboard{border-color:#815366;color:#ffb5c6}
+.workspace-settings-message{margin:0;color:#8fdcc7;font-size:11px}
+@media(max-width:620px){.workspace-settings-actions{display:grid;grid-template-columns:1fr 1fr}.workspace-settings-actions button:last-of-type{grid-column:1/-1}.workspace-group-item{max-width:100%}}
