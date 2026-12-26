@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import VideoEditor from './VideoEditor';
 import TaskCenter from './TaskCenter';
 import CodeAssistant from './CodeAssistant';
@@ -21,23 +21,71 @@ const groups = {
   'Cybersecurity': 'Nmap · Wireshark · Burp Suite Community · OWASP Top 10 · Metasploit lab · Nikto · Gobuster · Threat modeling · Secure coding'
 };
 
+type WindowPreferences = { x: number; y: number; minimized: boolean; maximized: boolean; closed: boolean; width: number | null; height: number | null };
+const defaultWindowPreferences: WindowPreferences = { x: 0, y: 0, minimized: false, maximized: false, closed: false, width: null, height: null };
+
+function readWindowPreferences(title: string): WindowPreferences {
+  try {
+    const raw = window.localStorage.getItem('prakash-ai-window:' + title);
+    if (!raw) return defaultWindowPreferences;
+    const parsed = JSON.parse(raw) as Partial<WindowPreferences>;
+    return {
+      x: Number.isFinite(parsed.x) ? Number(parsed.x) : 0,
+      y: Number.isFinite(parsed.y) ? Number(parsed.y) : 0,
+      minimized: Boolean(parsed.minimized),
+      maximized: Boolean(parsed.maximized),
+      closed: Boolean(parsed.closed),
+      width: Number.isFinite(parsed.width) && Number(parsed.width) >= 280 ? Number(parsed.width) : null,
+      height: Number.isFinite(parsed.height) && Number(parsed.height) >= 170 ? Number(parsed.height) : null
+    };
+  } catch { return defaultWindowPreferences; }
+}
+
 function WindowFrame({ title, children }: { title: string; children: React.ReactNode }) {
-  const [minimized, setMinimized] = useState(false);
-  const [maximized, setMaximized] = useState(false);
-  const [closed, setClosed] = useState(false);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [prefs, setPrefs] = useState<WindowPreferences>(() => readWindowPreferences(title));
   const [dragging, setDragging] = useState(false);
+  const frameRef = useRef<HTMLElement | null>(null);
   const dragStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
-  return <section className={'workspace-window' + (maximized ? ' is-maximized' : '') + (minimized || closed ? ' is-collapsed' : '') + (dragging ? ' is-dragging' : '')} style={{ transform: 'translate(' + offset.x + 'px, ' + offset.y + 'px)' }}>
-    <div className="window-chrome" onPointerDown={event => { if ((event.target as HTMLElement).closest('button')) return; dragStart.current = { x: event.clientX, y: event.clientY, left: offset.x, top: offset.y }; setDragging(true); event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (!dragStart.current) return; setOffset({ x: dragStart.current.left + event.clientX - dragStart.current.x, y: dragStart.current.top + event.clientY - dragStart.current.y }); }} onPointerUp={event => { dragStart.current = null; setDragging(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => { dragStart.current = null; setDragging(false); }}>
+  const { x, y, minimized, maximized, closed, width, height } = prefs;
+
+  useEffect(() => {
+    try { window.localStorage.setItem('prakash-ai-window:' + title, JSON.stringify(prefs)); } catch { /* Storage may be disabled; workspace still works for this visit. */ }
+  }, [title, prefs]);
+
+  useEffect(() => {
+    const element = frameRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (!rect || rect.width < 280 || rect.height < 170 || maximized || minimized || closed) return;
+      setPrefs(current => {
+        const nextWidth = Math.round(rect.width);
+        const nextHeight = Math.round(rect.height);
+        if (current.width === nextWidth && current.height === nextHeight) return current;
+        return { ...current, width: nextWidth, height: nextHeight };
+      });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [maximized, minimized, closed]);
+
+  const update = (patch: Partial<WindowPreferences>) => setPrefs(current => ({ ...current, ...patch }));
+  return <section ref={frameRef} className={'workspace-window' + (maximized ? ' is-maximized' : '') + (minimized || closed ? ' is-collapsed' : '') + (dragging ? ' is-dragging' : '')}
+    style={{ transform: 'translate(' + x + 'px, ' + y + 'px)', ...(maximized ? {} : { width: width ? width + 'px' : undefined, height: height ? height + 'px' : undefined }) }}>
+    <div className="window-chrome"
+      onPointerDown={event => { if ((event.target as HTMLElement).closest('button')) return; dragStart.current = { x: event.clientX, y: event.clientY, left: x, top: y }; setDragging(true); event.currentTarget.setPointerCapture(event.pointerId); }}
+      onPointerMove={event => { if (!dragStart.current) return; update({ x: dragStart.current.left + event.clientX - dragStart.current.x, y: dragStart.current.top + event.clientY - dragStart.current.y }); }}
+      onPointerUp={event => { dragStart.current = null; setDragging(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+      onPointerCancel={() => { dragStart.current = null; setDragging(false); }}>
       <div className="window-caption"><span className="window-indicator" />{title}<span className="drag-hint">DRAG TO MOVE</span></div>
       <div className="window-controls">
-        <button type="button" aria-label={minimized ? 'Restore ' + title : 'Minimize ' + title} title={minimized ? 'Restore' : 'Minimize'} onClick={() => { setMinimized(v => !v); setClosed(false); }}>−</button>
-        <button type="button" aria-label={maximized ? 'Restore size of ' + title : 'Maximize ' + title} title={maximized ? 'Restore size' : 'Maximize'} onClick={() => { setMaximized(v => !v); setMinimized(false); setClosed(false); }}>□</button>
-        <button type="button" aria-label={closed ? 'Reopen ' + title : 'Close ' + title} title={closed ? 'Reopen' : 'Close'} onClick={() => { setClosed(v => !v); setMinimized(false); setMaximized(false); }}>{closed ? '↗' : '×'}</button>
-      </div></div>
+        <button type="button" aria-label={minimized ? 'Restore ' + title : 'Minimize ' + title} title={minimized ? 'Restore' : 'Minimize'} onClick={() => update({ minimized: !minimized, closed: false })}>−</button>
+        <button type="button" aria-label={maximized ? 'Restore size of ' + title : 'Maximize ' + title} title={maximized ? 'Restore size' : 'Maximize'} onClick={() => update({ maximized: !maximized, minimized: false, closed: false })}>□</button>
+        <button type="button" aria-label={closed ? 'Reopen ' + title : 'Close ' + title} title={closed ? 'Reopen' : 'Close'} onClick={() => update({ closed: !closed, minimized: false, maximized: false })}>{closed ? '↗' : '×'}</button>
+      </div>
+    </div>
     {!closed && !minimized && <div className="window-content">{children}</div>}
-    {(closed || minimized) && <div className="window-restore"><span>{closed ? 'Window closed' : 'Window minimized'}</span><button type="button" onClick={() => { setClosed(false); setMinimized(false); }}>Restore window</button></div>}
+    {(closed || minimized) && <div className="window-restore"><span>{closed ? 'Window closed' : 'Window minimized'}</span><button type="button" onClick={() => update({ closed: false, minimized: false })}>Restore window</button></div>}
   </section>;
 }
 
