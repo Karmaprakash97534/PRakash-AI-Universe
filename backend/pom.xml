@@ -3,6 +3,6 @@
   <modelVersion>4.0.0</modelVersion><groupId>com.prakash</groupId><artifactId>ai-universe</artifactId><version>0.1.0</version>
   <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.4.1</version><relativePath/></parent>
   <properties><java.version>21</java.version></properties>
-  <dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency></dependencies>
+  <dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency><dependency><groupId>com.microsoft</groupId><artifactId>copilot-sdk</artifactId><version>1.0.28</version></dependency><dependency><groupId>com.microsoft</groupId><artifactId>copilot-sdk-runtime</artifactId><version>1.0.28</version><classifier>linux-x64</classifier></dependency></dependencies>
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
 </project>
