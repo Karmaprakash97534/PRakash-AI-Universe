@@ -53,6 +53,14 @@ function WindowFrame({ title, children }: { title: string; children: React.React
   }, [title, prefs]);
 
   useEffect(() => {
+    const openWindow = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === title) setPrefs(current => ({ ...current, closed: false, minimized: false }));
+    };
+    window.addEventListener('prakash-open-window', openWindow);
+    return () => window.removeEventListener('prakash-open-window', openWindow);
+  }, [title]);
+
+  useEffect(() => {
     const element = frameRef.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(entries => {
@@ -144,7 +152,7 @@ export default function App() {
         <div className="answer"><span className="ai-avatar">✦</span><div><b>PRakash AI</b>{error && <p className="error">{error}</p>}<p>{answer}</p></div></div>
         <div className="composer"><div className="composer-tools"><select value={provider} onChange={e=>setProvider(e.target.value)} disabled={compare}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option><option value="github-copilot">GitHub Copilot (official SDK)</option></select><span>{compare ? 'Compare sends to both providers' : 'Selected provider'}</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) send();}} placeholder="Ask anything… build code, explain a concept, create test cases…"/><div className="composer-foot"><small>Ctrl/⌘ + Enter to send · Keep API keys on the backend.</small><button onClick={send} disabled={busy || !prompt.trim()}>{busy?'Working…':'Send prompt ↗'}</button></div></div>
       </section><aside className="panel pricing"><span className="eyebrow">EARLY ACCESS CONCEPT</span><h2>Simple launch plan</h2><div className="price">₹0 <small>/ first 10 days</small></div><p>Explore the workspace during the proposed free trial.</p><div className="price secondary">₹99 <small>/ month for next 3 paid months</small></div><p className="muted">Introductory pricing concept only. Billing is not connected. Renewal price will be disclosed before any subscription.</p><div className="divider"/><b>Built for makers</b><p className="muted">AI · Development · Testing · Cloud · Security learning</p></aside></div>
-      <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div><div className="launcher-grid">{launchers.filter(([name,desc])=>(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><a className="launcher-card" href={href} key={name}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a>)}</div>{launchers.every(([name,desc])=>!(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())) && <p className="muted">No matching module. Try another keyword.</p>}</section>
+      <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div><div className="launcher-grid">{launchers.filter(([name,desc])=>(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><a className="launcher-card" href={href} key={name} onClick={() => { window.dispatchEvent(new CustomEvent('prakash-open-window', { detail: name })); }}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a>)}</div>{launchers.every(([name,desc])=>!(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())) && <p className="muted">No matching module. Try another keyword.</p>}</section>
       <div className={multiWindow ? "multi-window-grid" : "multi-window-stack"}>
       <WindowFrame title="GitHub Copilot Setup"><CopilotSetup /></WindowFrame>
       <WindowFrame title="Task Center"><TaskCenter /></WindowFrame>
