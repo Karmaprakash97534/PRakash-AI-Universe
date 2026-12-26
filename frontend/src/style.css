@@ -127,3 +127,7 @@
 .task-filter{border:1px solid #33415f;border-radius:999px;background:#111a2d;color:#9eacc8;padding:7px 11px;font-size:10px;cursor:pointer}
 .task-filter:hover,.task-filter.active{border-color:#7968ff;background:#252047;color:#f0edff}
 @media(max-width:620px){.task-filters{gap:6px}.task-filter{padding:7px 9px}}
+
+
+.task-import-label{display:inline-flex;align-items:center;cursor:pointer}
+.task-import-label input{display:none}
