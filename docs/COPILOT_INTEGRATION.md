@@ -63,3 +63,8 @@ When a user disconnects Copilot, the backend now removes the browser session fro
 - Pending OAuth states and expired in-memory sessions are opportunistically cleaned when new authorization flows begin. Active pending-state and session maps have upper bounds to reduce unbounded memory growth.
 - Added unit tests for browser-bound OAuth state mismatch, expired state rejection, and missing OAuth credentials.
 - These are process-local safeguards only. They do not replace a distributed rate limiter, encrypted persistent storage, scheduled cleanup, or production security review.
+
+
+## Request throttling (2026-12-27)
+
+The API now applies a process-local fixed-window limit of 30 chat requests per remote address per minute and 10 OAuth-start requests per remote address per 10 minutes. It uses the servlet connection's remote address and deliberately does not trust arbitrary `X-Forwarded-For` headers. Behind a reverse proxy, configure the framework/container's trusted-proxy handling before relying on client-IP limits. The limiter is in-memory and instance-local; use a shared distributed limiter and trusted proxy configuration for multi-instance production deployments. These limits are a basic abuse safeguard, not a substitute for a production WAF, account-level quotas, or monitoring.
