@@ -43,7 +43,7 @@ export default function TaskCenter() {
   }
 
   async function runTasks() {
-    const prompts = draft.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
+    const prompts = draft.split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
     if (!prompts.length || busy) return;
     const now = Date.now();
     const batch = prompts.map((prompt, index): TaskItem => ({
@@ -125,7 +125,7 @@ export default function TaskCenter() {
     <div className="section-head"><div><span className="eyebrow">PARALLEL WORKSPACE</span><h2>Task Center</h2><p className="muted">Submit up to 10 prompts; 3 run at once and the rest wait in the queue.</p></div><span className="free-pill">MULTI-TASK</span></div>
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
-      <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\\nCreate 5 Selenium test cases for login\\nReview this REST API design'} rows={5} disabled={busy}/></label>
+      <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\nCreate 5 Selenium test cases for login\nReview this REST API design'} rows={5} disabled={busy}/></label>
       <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><label className="clear-tasks task-import-label">Import JSON<input type="file" accept="application/json,.json" onChange={event => { void importHistory(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={busy} /></label> <button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
     {notice && <p className="task-notice" role="status">{notice}</p>}
