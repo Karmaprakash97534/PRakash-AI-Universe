@@ -23,6 +23,10 @@ public class CopilotProviderService {
     return enabled;
   }
 
+  public boolean isRuntimeStarted() {
+    return client != null;
+  }
+
   public String answer(String prompt) {
     if (!enabled) {
       throw new IllegalStateException("GitHub Copilot is disabled. Set COPILOT_ENABLED=true after configuring an eligible Copilot account.");
