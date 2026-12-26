@@ -45,6 +45,8 @@ export default function VideoEditor() {
       const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
       const input = 'source.' + ext;
       const output = 'prakash-edited.mp4';
+      try { await engine.deleteFile(input); } catch { /* no previous input file */ }
+      try { await engine.deleteFile(output); } catch { /* no previous output file */ }
       await engine.writeFile(input, await fetchFile(file));
       const args = ['-i', input];
       if (end > start && end > 0) args.push('-ss', String(start), '-t', String(end - start));
@@ -53,7 +55,8 @@ export default function VideoEditor() {
       args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', output);
       await engine.exec(args);
       const data = await engine.readFile(output);
-      const url = URL.createObjectURL(new Blob([data], { type: 'video/mp4' }));
+      const bytes = new Uint8Array(data);
+      const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'video/mp4' }));
       const link = document.createElement('a'); link.href = url; link.download = output; link.click();
       URL.revokeObjectURL(url);
       await engine.deleteFile(input); await engine.deleteFile(output);
