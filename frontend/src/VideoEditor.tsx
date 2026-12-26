@@ -39,7 +39,7 @@ export default function VideoEditor() {
     if (ffmpegRef.current?.loaded) return ffmpegRef.current;
     setMessage('Loading the free FFmpeg engine (first load may take a little time)…');
     const engine = new FFmpeg();
-    engine.on('progress', ({ progress: value }) => setProgress(Math.max(0, Math.min(100, Math.round(value * 100))));
+    engine.on('progress', ({ progress: value }) => setProgress(Math.max(0, Math.min(100, Math.round(value * 100)))));
     await engine.load({
       coreURL: await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js', 'text/javascript'),
       wasmURL: await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm', 'application/wasm')
