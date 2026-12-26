@@ -3,13 +3,18 @@
 A unified AI workspace starter that brings provider-backed chat, response comparison, and a developer-tool directory into one dashboard.
 
 ## Current features
-- React + TypeScript single-window workspace.
+- React + TypeScript single-window workspace with a searchable quick-launch panel for all modules.
 - Java 21 + Spring Boot API.
 - Real Ollama chat integration through `/api/chat`.
 - OpenAI-compatible chat-completions integration through `/api/chat`.
 - Compare mode that requests both configured providers and returns each result or a provider-specific error.
 - Task Center runs up to 10 independent prompts concurrently against the selected configured AI provider, with per-task status and results (in-memory for the current page session).\n- Free browser-based video editor powered by FFmpeg WebAssembly: trim clips, remove audio, resize output, and export MP4. Video processing stays on the user's device; the engine is fetched from a public CDN on first export.
 - Technology directory covering programming, frontend/backend, DevOps, AWS/cloud, QA/testing, Linux, and authorized cybersecurity learning.
+- AI project generator for Java/Spring Boot, Python/FastAPI/Django, and selected full-stack combinations (generates starter plans and code snippets; does not create files automatically).
+- API automation framework builder for REST Assured, Playwright API, Pytest, Postman collections, and Cypress (generates scaffolding text; does not execute tests).
+- Resume and interview coach for ATS feedback, job-description tailoring, mock interviews, and project explanations.
+- Defensive cybersecurity learning lab with guided tracks and progress tracking.
+- Browser video editor with clip trimming, audio controls, filters, title overlays, timed subtitles, multi-clip assembly, and MP4 export (browser/device limitations apply).
 - Docker Compose development starter.
 
 ## Requirements
