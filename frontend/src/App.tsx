@@ -19,6 +19,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [compare, setCompare] = useState(false);
   const [error, setError] = useState('');
+  const [toolSearch, setToolSearch] = useState('');
 
   async function send() {
     if (!prompt.trim() || busy) return;
@@ -39,7 +40,7 @@ export default function App() {
 
   return <main className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-icon">✦</span><div><b>PRakash AI</b><small>UNIVERSE</small></div></div>
-      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><button className="nav" disabled>⌘ &nbsp; Tool Directory</button>
+      <p className="nav-label">WORKSPACE</p><button className="nav active">◈ &nbsp; AI Studio</button><a className="nav" href="#task-center">▤ &nbsp; Task Center</a><a className="nav" href="#video-editor">▶ &nbsp; Free Video Editor</a><a className="nav" href="#tool-directory">⌘ &nbsp; Tool Directory</a>
       <div className="side-bottom"><span className="online-dot"/> Provider-backed workspace <small>Open-source project</small></div>
     </aside>
     <section className="content"><header><div><span className="eyebrow">YOUR ALL-IN-ONE AI DESK</span><h1>One space. Infinite possibilities.</h1><p>Build, test, learn and create without switching between windows.</p></div><span className="status">● WORKSPACE</span></header>
@@ -50,7 +51,7 @@ export default function App() {
       </section><aside className="panel pricing"><span className="eyebrow">EARLY ACCESS CONCEPT</span><h2>Simple launch plan</h2><div className="price">₹0 <small>/ first 10 days</small></div><p>Explore the workspace during the proposed free trial.</p><div className="price secondary">₹99 <small>/ month for next 3 paid months</small></div><p className="muted">Introductory pricing concept only. Billing is not connected. Renewal price will be disclosed before any subscription.</p><div className="divider"/><b>Built for makers</b><p className="muted">AI · Development · Testing · Cloud · Security learning</p></aside></div>
       <TaskCenter />
       <VideoEditor />
-      <section className="directory"><div className="section-head"><div><span className="eyebrow">EXPLORE THE ECOSYSTEM</span><h2>Your technology directory</h2></div><span className="muted">Learn and build in one place</span></div><div className="tool-grid">{Object.entries(groups).map(([name,tools])=><article className="tool-card" key={name}><h3>{name}</h3><p>{tools}</p></article>)}</div><p className="safety">Cybersecurity tools are for authorized labs, defensive learning, and systems you own or have permission to test.</p></section>
+      <section className="directory" id="tool-directory"><div className="section-head"><div><span className="eyebrow">EXPLORE THE ECOSYSTEM</span><h2>Your technology directory</h2></div><span className="muted">Search across 7 technology categories</span></div><div className="directory-search"><input value={toolSearch} onChange={e=>setToolSearch(e.target.value)} placeholder="Search Java, Selenium, AWS, Docker, Linux…"/><span>{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).length} categories</span></div><div className="tool-grid">{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).map(([name,tools])=><article className="tool-card" key={name}><h3>{name}</h3><p>{tools}</p></article>)}</div>{Object.entries(groups).every(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())===false) && <p className="muted">No matching category. Try a different keyword.</p>}<p className="safety">Cybersecurity tools are for authorized labs, defensive learning, and systems you own or have permission to test.</p></section>
       <footer>PRakash AI Universe · Open-source workspace · Provider and hosting costs may apply.</footer>
     </section>
   </main>;
