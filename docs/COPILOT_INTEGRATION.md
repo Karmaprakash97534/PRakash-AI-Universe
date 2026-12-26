@@ -13,7 +13,7 @@ Official references:
 ## Implemented architecture for PRakash AI Universe
 
 1. The Spring Boot backend includes `CopilotProviderService`, backed by the official Microsoft Copilot Java SDK. The SDK runtime is started lazily on the first request and shut down with the application.
-2. GitHub OAuth endpoints are implemented. The callback exchanges a one-time state-bound code and stores the returned token in a short-lived in-memory server session. An HttpOnly, SameSite=Lax cookie identifies that session; the token is never returned to React. A separate Copilot SDK client is created for each authenticated user's request and stopped after the response.
+2. GitHub OAuth endpoints are implemented. The callback validates a one-time OAuth state against both a server-side pending entry and an HttpOnly browser-bound state cookie, then stores the returned token in a short-lived in-memory server session. An HttpOnly, SameSite=Lax cookie identifies that session; the token is never returned to React. A separate Copilot SDK client is created for each authenticated user's request and stopped after the response.
 3. Credentials remain server-side. Never put tokens in React, local storage, source control, or browser logs.
 4. The current chat adapter creates a fresh, isolated session per request. The SDK runs in `EMPTY` mode to avoid granting coding-agent tools to the chat UI.
 5. The existing `/api/chat` endpoint routes explicit `github-copilot` provider requests to the SDK. Responses currently return after completion (not streamed).
