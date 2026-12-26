@@ -166,7 +166,8 @@ export default function VideoEditor() {
           await engine.writeFile(titleInput, await createTitleOverlay());
           args.push('-i', titleInput);
           const filters = videoFilters.length ? videoFilters.join(',') : 'null';
-          const graph = '[0:v]' + filters + '[base];[1:v][base]scale2ref=w=iw:h=ih[title][video];[video][title]overlay=0:0[vfinal]';
+          const titleIndex = music ? 2 : 1;
+          const graph = '[0:v]' + filters + '[base];[' + titleIndex + ':v][base]scale2ref=w=iw:h=ih[title][video];[video][title]overlay=0:0[vfinal]';
           args.push('-filter_complex', graph, '-map', '[vfinal]');
         } else if (videoFilters.length) args.push('-vf', videoFilters.join(','));
       }
