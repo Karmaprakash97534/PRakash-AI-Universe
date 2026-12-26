@@ -66,3 +66,14 @@
 @media(max-width:620px){.multi-window-grid>.workspace-window{resize:none}}
 
 .window-content-hidden{display:none}
+
+.tool-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.tool-shortcuts>div{min-width:0;padding:13px;border:1px solid var(--line,#29334b);border-radius:12px;background:rgba(255,255,255,.025)}
+.tool-shortcuts>div>b{display:block;margin-bottom:9px;font-size:12px}
+.shortcut-list{display:flex;gap:7px;flex-wrap:wrap}
+.shortcut-list button{border:1px solid var(--line,#29334b);border-radius:999px;background:transparent;color:inherit;padding:6px 10px;font-size:11px;cursor:pointer}
+.launcher-card-wrap{position:relative;min-width:0}
+.launcher-card-wrap .launcher-card{height:100%;padding-right:42px}
+.favorite-toggle{position:absolute;right:9px;top:9px;border:1px solid var(--line,#29334b);border-radius:8px;background:rgba(10,15,28,.8);color:inherit;width:28px;height:28px;cursor:pointer}
+.favorite-toggle.is-favorite{color:#ffd166;border-color:#ffd166}
+@media(max-width:650px){.tool-shortcuts{grid-template-columns:1fr}}
