@@ -136,3 +136,5 @@
 .task-progress{margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--border-color,rgba(148,163,184,.2));border-radius:12px;background:rgba(148,163,184,.05)}
 .task-progress-label{display:flex;justify-content:space-between;gap:1rem;margin-bottom:.5rem;font-size:.85rem}
 .task-progress progress{display:block;width:100%;height:10px;accent-color:var(--accent,#7c3aed)}
+
+.task-status.cancelled{color:#c4b5fd;background:#30264b}
