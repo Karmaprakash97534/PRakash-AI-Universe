@@ -47,3 +47,8 @@ The upstream SDK repository currently announces a phased move from `github/copil
 ## Product and cost note
 
 A Copilot subscription or approved organization configuration is required for the corresponding authentication modes. Bring-your-own-key is a separate route and does not mean a user's Copilot subscription can be bypassed. Keep Copilot clearly labeled as an optional, separately authenticated provider.
+## Automated safety checks
+
+The backend test suite includes checks that Copilot is disabled by default, a user token is required before a per-user Copilot client can start, the status response does not expose session identifiers or access tokens, and chat requests reject blank or oversized prompts. GitHub Actions runs `mvn -B verify` so backend tests execute as part of CI rather than packaging with tests skipped.
+
+These tests are focused unit-level safeguards; they do not prove a real GitHub OAuth round trip, Copilot entitlement, encrypted persistence, token revocation, or multi-instance behavior. OAuth access tokens are currently held in an in-memory server map and are lost on restart. Persistent encrypted session storage and explicit revocation remain required before production use.
