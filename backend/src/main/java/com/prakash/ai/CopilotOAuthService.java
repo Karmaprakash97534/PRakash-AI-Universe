@@ -81,7 +81,21 @@ public class CopilotOAuthService {
   }
 
   public void logout(String sessionId) {
-    if (sessionId != null) sessions.remove(sessionId);
+    if (sessionId == null || sessionId.isBlank()) return;
+    UserToken stored = sessions.remove(sessionId);
+    if (stored == null || !isConfigured()) return;
+
+    // Remove local access immediately, then ask GitHub to revoke this OAuth token.
+    // A remote failure must never keep the local browser session alive.
+    try {
+      http.delete().uri("https://api.github.com/applications/{clientId}/token", clientId)
+        .headers(headers -> headers.setBasicAuth(clientId, clientSecret))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("access_token", stored.token()))
+        .retrieve().toBodilessEntity();
+    } catch (RuntimeException ignored) {
+      // Local session is already invalidated. The user can also revoke the app in GitHub settings.
+    }
   }
 
   private String url(String value) {
