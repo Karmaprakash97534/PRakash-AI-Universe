@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import VideoEditor from './VideoEditor';
 import TaskCenter from './TaskCenter';
 import CodeAssistant from './CodeAssistant';
@@ -25,8 +25,12 @@ function WindowFrame({ title, children }: { title: string; children: React.React
   const [minimized, setMinimized] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [closed, setClosed] = useState(false);
-  return <section className={'workspace-window' + (maximized ? ' is-maximized' : '') + (minimized || closed ? ' is-collapsed' : '')}>
-    <div className="window-chrome"><div className="window-caption"><span className="window-indicator" />{title}</div>
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  return <section className={'workspace-window' + (maximized ? ' is-maximized' : '') + (minimized || closed ? ' is-collapsed' : '') + (dragging ? ' is-dragging' : '')} style={{ transform: 'translate(' + offset.x + 'px, ' + offset.y + 'px)' }}>
+    <div className="window-chrome" onPointerDown={event => { if ((event.target as HTMLElement).closest('button')) return; dragStart.current = { x: event.clientX, y: event.clientY, left: offset.x, top: offset.y }; setDragging(true); event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (!dragStart.current) return; setOffset({ x: dragStart.current.left + event.clientX - dragStart.current.x, y: dragStart.current.top + event.clientY - dragStart.current.y }); }} onPointerUp={event => { dragStart.current = null; setDragging(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => { dragStart.current = null; setDragging(false); }}>
+      <div className="window-caption"><span className="window-indicator" />{title}<span className="drag-hint">DRAG TO MOVE</span></div>
       <div className="window-controls">
         <button type="button" aria-label={minimized ? 'Restore ' + title : 'Minimize ' + title} title={minimized ? 'Restore' : 'Minimize'} onClick={() => { setMinimized(v => !v); setClosed(false); }}>−</button>
         <button type="button" aria-label={maximized ? 'Restore size of ' + title : 'Maximize ' + title} title={maximized ? 'Restore size' : 'Maximize'} onClick={() => { setMaximized(v => !v); setMinimized(false); setClosed(false); }}>□</button>
