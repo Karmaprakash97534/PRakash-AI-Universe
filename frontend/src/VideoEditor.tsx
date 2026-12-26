@@ -6,6 +6,7 @@ export default function VideoEditor() {
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [music, setMusic] = useState<File | null>(null);
+  const [additionalClips, setAdditionalClips] = useState<File[]>([]);
   const [musicVolume, setMusicVolume] = useState(35);
   const [previewUrl, setPreviewUrl] = useState('');
   const [duration, setDuration] = useState(0);
@@ -25,6 +26,13 @@ export default function VideoEditor() {
     if (!selected.type.startsWith('video/')) { setMessage('Please choose a valid video file.'); return; }
     setFile(selected); setPreviewUrl(URL.createObjectURL(selected)); setStart(0); setEnd(0); setDuration(0);
     setMessage('Video loaded. Set your trim points and export.');
+  }
+
+  function chooseAdditionalClips(selected: FileList | null) {
+    if (!selected?.length) return;
+    const incoming = Array.from(selected).filter(item => item.type.startsWith('video/'));
+    if (incoming.length !== selected.length) setMessage('Some files were skipped because they are not videos.');
+    setAdditionalClips(current => [...current, ...incoming].slice(0, 5));
   }
 
   function chooseMusic(selected?: File) {
@@ -61,18 +69,6 @@ export default function VideoEditor() {
       try { await engine.deleteFile(input); } catch { /* no previous input file */ }
       try { await engine.deleteFile(output); } catch { /* no previous output file */ }
       try { await engine.deleteFile(audioInput); } catch { /* no previous audio file */ }
-      await engine.writeFile(input, await fetchFile(file));
-      const args = ['-i', input];
-      if (music) {
-        await engine.writeFile(audioInput, await fetchFile(music));
-        args.push('-stream_loop', '-1', '-i', audioInput);
-      }
-      if (end > start && end > 0) args.push('-ss', String(start), '-t', String(end - start));
-      if (music) {
-        args.push('-map', '0:v:0', '-map', '1:a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
-      } else if (mute) {
-        args.push('-an');
-      }
       const videoFilters: string[] = [];
       if (width !== 'original') videoFilters.push('scale=' + width + ':-2');
       if (filter === 'warm') videoFilters.push('colorbalance=rs=0.08:gs=0.02:bs=-0.06');
@@ -80,9 +76,46 @@ export default function VideoEditor() {
       if (filter === 'vivid') videoFilters.push('eq=saturation=1.35:contrast=1.08');
       if (filter === 'mono') videoFilters.push('hue=s=0');
       if (filter === 'soft') videoFilters.push('eq=brightness=0.04:saturation=0.85');
-      if (videoFilters.length) args.push('-vf', videoFilters.join(','));
+
+      const args: string[] = [];
+      const mergeMode = additionalClips.length > 0;
+      if (mergeMode) {
+        const allClips = [file, ...additionalClips];
+        const labels: string[] = [];
+        for (let i = 0; i < allClips.length; i++) {
+          const clipExt = (allClips[i].name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const clipInput = 'clip-' + i + '.' + clipExt;
+          await engine.writeFile(clipInput, await fetchFile(allClips[i]));
+          args.push('-i', clipInput);
+          const filters = ['scale=1280:720:force_original_aspect_ratio=decrease', 'pad=1280:720:(ow-iw)/2:(oh-ih)/2', 'setsar=1', 'fps=30', ...videoFilters];
+          labels.push('[' + i + ':v]' + filters.join(',') + '[v' + i + ']');
+        }
+        const concatInputs = allClips.map((_, i) => '[v' + i + ']').join('');
+        const graph = labels.join(';') + ';' + concatInputs + 'concat=n=' + allClips.length + ':v=1:a=0[vout]';
+        args.push('-filter_complex', graph, '-map', '[vout]');
+        if (music) {
+          await engine.writeFile(audioInput, await fetchFile(music));
+          args.push('-stream_loop', '-1', '-i', audioInput, '-map', String(allClips.length) + ':a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
+        } else {
+          args.push('-an');
+        }
+      } else {
+        await engine.writeFile(input, await fetchFile(file));
+        args.push('-i', input);
+        if (music) {
+          await engine.writeFile(audioInput, await fetchFile(music));
+          args.push('-stream_loop', '-1', '-i', audioInput);
+        }
+        if (end > start && end > 0) args.push('-ss', String(start), '-t', String(end - start));
+        if (music) {
+          args.push('-map', '0:v:0', '-map', '1:a:0', '-af', 'volume=' + (musicVolume / 100), '-shortest');
+        } else if (mute) {
+          args.push('-an');
+        }
+        if (videoFilters.length) args.push('-vf', videoFilters.join(','));
+      }
       args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23');
-      if (!mute || music) args.push('-c:a', 'aac');
+      if ((!mute && !mergeMode) || music) args.push('-c:a', 'aac');
       args.push(output);
       await engine.exec(args);
       const data = await engine.readFile(output);
@@ -90,7 +123,14 @@ export default function VideoEditor() {
       const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'video/mp4' }));
       const link = document.createElement('a'); link.href = url; link.download = output; link.click();
       URL.revokeObjectURL(url);
-      await engine.deleteFile(input); await engine.deleteFile(output);
+      if (!additionalClips.length) await engine.deleteFile(input);
+      if (additionalClips.length) {
+        for (let i = 0; i <= additionalClips.length; i++) {
+          const clipExt = ([file, ...additionalClips][i].name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
+          try { await engine.deleteFile('clip-' + i + '.' + clipExt); } catch { /* already cleaned */ }
+        }
+      }
+      await engine.deleteFile(output);
       if (music) await engine.deleteFile(audioInput);
       setMessage('Export complete. Your edited MP4 has been downloaded.');
     } catch (error) {
@@ -99,8 +139,9 @@ export default function VideoEditor() {
   }
 
   return <section className="video-editor panel" id="video-editor">
-    <div className="section-head"><div><span className="eyebrow">FREE CREATOR STUDIO</span><h2>Video Editor</h2><p className="muted">Trim · Music · Filters · Mute · Resize · MP4 export</p></div><span className="free-pill">FREE · OPEN SOURCE</span></div>
+    <div className="section-head"><div><span className="eyebrow">FREE CREATOR STUDIO</span><h2>Video Editor</h2><p className="muted">Merge clips · Trim · Music · Filters · Mute · Resize · MP4 export</p></div><span className="free-pill">FREE · OPEN SOURCE</span></div>
     <label className="video-upload"><input type="file" accept="video/*" onChange={e => chooseVideo(e.target.files?.[0])}/><span>＋ Choose video</span><small>MP4, MOV, WebM and browser-supported formats</small></label>
+    {file && <div className="editor-field clip-merge"><label>Add more clips (up to 5 additional videos)</label><input type="file" accept="video/*" multiple onChange={e => chooseAdditionalClips(e.target.files)}/><small>{additionalClips.length ? (additionalClips.length + ' additional clip(s) selected. Merge order: main video, then added clips.') : 'Select extra clips to merge them after the main video.'}</small>{additionalClips.length > 0 && <button type="button" className="clear-tasks" onClick={() => setAdditionalClips([])}>Clear extra clips</button>}</div>}
     {previewUrl && <div className="video-preview"><video src={previewUrl} controls onLoadedMetadata={e => { const d = e.currentTarget.duration; setDuration(d); setEnd(d); }}/></div>}
     {file && <>
       <label className="video-upload music-upload"><input type="file" accept="audio/*" onChange={e => chooseMusic(e.target.files?.[0])}/><span>♫ {music ? 'Change background music' : '＋ Add background music'}</span><small>{music ? music.name + ' · replaces original audio' : 'Choose an MP3, WAV, AAC or other browser-supported audio file'}</small></label>
@@ -116,6 +157,6 @@ export default function VideoEditor() {
     </>}
     {loading && <div className="progress-track"><span style={{width: progress + '%'}}/></div>}
     <p className="editor-message" role="status">{message}</p>
-    <p className="editor-note">Editing runs locally in your browser using FFmpeg WebAssembly. Background music replaces the source audio and loops to the video length. Color filters include warm, cool, vivid, monochrome and soft light. The engine downloads from a public CDN on first export. Large videos need more device memory and processing time.</p>
+    <p className="editor-note">Editing runs locally in your browser using FFmpeg WebAssembly. When extra clips are selected, they are merged after the main video, normalized to 720p, and original clip audio is removed; add background music if required. Background music replaces the source audio and loops to the video length. Color filters include warm, cool, vivid, monochrome and soft light. The engine downloads from a public CDN on first export. Large videos need more device memory and processing time.</p>
   </section>;
 }
