@@ -3,6 +3,7 @@ package com.prakash.ai;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -24,11 +25,18 @@ public class ApiController {
   @Value("${ai.copilot.cookie.secure:false}") private boolean secureCookie;
   @Value("${ai.copilot.frontend-url:http://localhost:5173/#copilot-setup}") private String frontendUrl;
 
-  public ApiController(AiProviderService ai, CopilotProviderService copilot, CopilotOAuthService copilotOAuth) {
+  @Autowired
+  public ApiController(AiProviderService ai, CopilotProviderService copilot,
+      CopilotOAuthService copilotOAuth, RequestRateLimitService rateLimits) {
     this.ai = ai;
     this.copilot = copilot;
     this.copilotOAuth = copilotOAuth;
-    this.rateLimits = new RequestRateLimitService();
+    this.rateLimits = rateLimits;
+  }
+
+  public ApiController(AiProviderService ai, CopilotProviderService copilot,
+      CopilotOAuthService copilotOAuth) {
+    this(ai, copilot, copilotOAuth, new RequestRateLimitService());
   }
 
   @GetMapping("/health")
