@@ -21,6 +21,22 @@ const groups = {
   'Cybersecurity': 'Nmap · Wireshark · Burp Suite Community · OWASP Top 10 · Metasploit lab · Nikto · Gobuster · Threat modeling · Secure coding'
 };
 
+function WindowFrame({ title, children }: { title: string; children: React.ReactNode }) {
+  const [minimized, setMinimized] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+  const [closed, setClosed] = useState(false);
+  return <section className={'workspace-window' + (maximized ? ' is-maximized' : '') + (minimized || closed ? ' is-collapsed' : '')}>
+    <div className="window-chrome"><div className="window-caption"><span className="window-indicator" />{title}</div>
+      <div className="window-controls">
+        <button type="button" aria-label={minimized ? 'Restore ' + title : 'Minimize ' + title} title={minimized ? 'Restore' : 'Minimize'} onClick={() => { setMinimized(v => !v); setClosed(false); }}>−</button>
+        <button type="button" aria-label={maximized ? 'Restore size of ' + title : 'Maximize ' + title} title={maximized ? 'Restore size' : 'Maximize'} onClick={() => { setMaximized(v => !v); setMinimized(false); setClosed(false); }}>□</button>
+        <button type="button" aria-label={closed ? 'Reopen ' + title : 'Close ' + title} title={closed ? 'Reopen' : 'Close'} onClick={() => { setClosed(v => !v); setMinimized(false); setMaximized(false); }}>{closed ? '↗' : '×'}</button>
+      </div></div>
+    {!closed && !minimized && <div className="window-content">{children}</div>}
+    {(closed || minimized) && <div className="window-restore"><span>{closed ? 'Window closed' : 'Window minimized'}</span><button type="button" onClick={() => { setClosed(false); setMinimized(false); }}>Restore window</button></div>}
+  </section>;
+}
+
 export default function App() {
   const [prompt, setPrompt] = useState('');
   const [provider, setProvider] = useState('ollama');
@@ -77,18 +93,18 @@ export default function App() {
       </section><aside className="panel pricing"><span className="eyebrow">EARLY ACCESS CONCEPT</span><h2>Simple launch plan</h2><div className="price">₹0 <small>/ first 10 days</small></div><p>Explore the workspace during the proposed free trial.</p><div className="price secondary">₹99 <small>/ month for next 3 paid months</small></div><p className="muted">Introductory pricing concept only. Billing is not connected. Renewal price will be disclosed before any subscription.</p><div className="divider"/><b>Built for makers</b><p className="muted">AI · Development · Testing · Cloud · Security learning</p></aside></div>
       <section className="launcher panel" id="quick-launch"><div className="section-head"><div><span className="eyebrow">ONE-WINDOW TOOL LAUNCHER</span><h2>Quick launch</h2><p className="muted">Jump directly to any workspace module without opening another website.</p></div><span className="status">12 MODULES</span></div><div className="launcher-search"><input value={launcherSearch} onChange={e=>setLauncherSearch(e.target.value)} placeholder="Find a tool: Java, QA, AWS, video…"/></div><div className="launcher-grid">{launchers.filter(([name,desc])=>(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())).map(([name,desc,href])=><a className="launcher-card" href={href} key={name}><b>{name}</b><span>{desc}</span><small>Open module ↗</small></a>)}</div>{launchers.every(([name,desc])=>!(name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase())) && <p className="muted">No matching module. Try another keyword.</p>}</section>
       <div className={multiWindow ? "multi-window-grid" : "multi-window-stack"}>
-      <CopilotSetup />
-      <TaskCenter />
-      <CybersecurityLab />
-      <ProjectGenerator />
-      <ApiFrameworkBuilder />
-      <CareerCoach />
-      <CodeAssistant />
-      <TestingAssistant />
-      <AwsLearning />
-      <DevOpsLinux />
-      <VideoEditor />
-      <section className="directory" id="tool-directory"><div className="section-head"><div><span className="eyebrow">EXPLORE THE ECOSYSTEM</span><h2>Your technology directory</h2></div><span className="muted">Search across 7 technology categories</span></div><div className="directory-search"><input value={toolSearch} onChange={e=>setToolSearch(e.target.value)} placeholder="Search Java, Selenium, AWS, Docker, Linux…"/><span>{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).length} categories</span></div><div className="tool-grid">{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).map(([name,tools])=><article className="tool-card" key={name}><h3>{name}</h3><p>{tools}</p></article>)}</div>{Object.entries(groups).every(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())===false) && <p className="muted">No matching category. Try a different keyword.</p>}<p className="safety">Cybersecurity tools are for authorized labs, defensive learning, and systems you own or have permission to test.</p></section>
+      <WindowFrame title="GitHub Copilot Setup"><CopilotSetup /></WindowFrame>
+      <WindowFrame title="Task Center"><TaskCenter /></WindowFrame>
+      <WindowFrame title="Cybersecurity Lab"><CybersecurityLab /></WindowFrame>
+      <WindowFrame title="Project Generator"><ProjectGenerator /></WindowFrame>
+      <WindowFrame title="API Automation Builder"><ApiFrameworkBuilder /></WindowFrame>
+      <WindowFrame title="Resume & Interview Coach"><CareerCoach /></WindowFrame>
+      <WindowFrame title="AI Code Assistant"><CodeAssistant /></WindowFrame>
+      <WindowFrame title="QA Testing Assistant"><TestingAssistant /></WindowFrame>
+      <WindowFrame title="AWS Learning"><AwsLearning /></WindowFrame>
+      <WindowFrame title="DevOps & Linux"><DevOpsLinux /></WindowFrame>
+      <WindowFrame title="Free Video Editor"><VideoEditor /></WindowFrame>
+      <WindowFrame title="Technology Directory"><section className="directory" id="tool-directory"><div className="section-head"><div><span className="eyebrow">EXPLORE THE ECOSYSTEM</span><h2>Your technology directory</h2></div><span className="muted">Search across 7 technology categories</span></div><div className="directory-search"><input value={toolSearch} onChange={e=>setToolSearch(e.target.value)} placeholder="Search Java, Selenium, AWS, Docker, Linux…"/><span>{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).length} categories</span></div><div className="tool-grid">{Object.entries(groups).filter(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())).map(([name,tools])=><article className="tool-card" key={name}><h3>{name}</h3><p>{tools}</p></article>)}</div>{Object.entries(groups).every(([name,tools])=>(name+tools).toLowerCase().includes(toolSearch.toLowerCase())===false) && <p className="muted">No matching category. Try a different keyword.</p>}<p className="safety">Cybersecurity tools are for authorized labs, defensive learning, and systems you own or have permission to test.</p></section></WindowFrame>
       </div>
       <footer>PRakash AI Universe · Open-source workspace · Provider and hosting costs may apply.</footer>
     </section>
