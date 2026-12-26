@@ -100,3 +100,11 @@
 .workspace-settings-actions .reset-dashboard{border-color:#815366;color:#ffb5c6}
 .workspace-settings-message{margin:0;color:#8fdcc7;font-size:11px}
 @media(max-width:620px){.workspace-settings-actions{display:grid;grid-template-columns:1fr 1fr}.workspace-settings-actions button:last-of-type{grid-column:1/-1}.workspace-group-item{max-width:100%}}
+
+
+/* Coordinated multi-window controls and launcher keyboard hint. */
+.launcher-search{position:relative}
+.launcher-search input{padding-right:125px}
+.launcher-shortcut-hint{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#8492b0;font-size:10px;pointer-events:none}
+.header-actions{flex-wrap:wrap}
+@media(max-width:620px){.header-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}.header-actions .status{display:none}.header-actions .layout-toggle{width:100%}}
