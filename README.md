@@ -14,7 +14,7 @@ A unified AI workspace starter that brings provider-backed chat, response compar
 - API automation framework builder for REST Assured, Playwright API, Pytest, Postman collections, and Cypress (generates scaffolding text; does not execute tests).
 - Resume and interview coach for ATS feedback, job-description tailoring, mock interviews, and project explanations.
 - Defensive cybersecurity learning lab with guided tracks and progress tracking.
-- Browser video editor with clip trimming, audio controls, filters, title overlays, timed subtitles, multi-clip assembly, and MP4 export (browser/device limitations apply).
+- Browser video editor with clip trimming, audio controls, filters, title overlays, timed subtitles, multi-clip assembly, and MP4 export (browser/device limitations apply; export should be tested on target devices).
 - Docker Compose development starter.
 
 ## Requirements
@@ -33,8 +33,8 @@ For an OpenAI-compatible provider, set `OPENAI_API_KEY`, and optionally `OPENAI_
 ## Docker note
 When the backend runs inside Docker and Ollama runs on the host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Host networking details can vary by operating system. The included Compose file is a development starter, not a production deployment configuration.
 
-## Free video editor
-Open Task Center to enter one prompt per line (up to 10) and run them concurrently with your selected provider. Results remain in page memory until refresh. Open Video Editor in the dashboard, choose a video, set trim start/end, optionally remove audio or resize, then export MP4. No paid editing API is required. Browser memory and device performance limit video size. The FFmpeg WebAssembly engine downloads from unpkg on first export.
+## Task Center and free video editor
+Open Task Center to enter one prompt per line (up to 10) and run up to three concurrently. You can pause/resume the queue, cancel individual running requests or the whole batch, retry failed/cancelled tasks, filter statuses, and export/import JSON or export CSV. Up to 30 task records are saved in this browser's local storage. Refreshing or closing the page stops active work; queued/running records are marked for retry when history is loaded again. Open Video Editor in the dashboard, choose a video, set trim start/end, optionally remove audio or resize, then export MP4. No paid editing API is required. Browser memory and device performance limit video size. The FFmpeg WebAssembly engine downloads from unpkg on first export.
 
 ## GitHub Copilot OAuth setup (experimental)
 Set these variables on the backend only: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI` (exact registered callback), `FRONTEND_URL`, `COPILOT_ENABLED=true` only after local setup and eligibility checks, and `COPILOT_COOKIE_SECURE=true` when served over HTTPS. The current OAuth session is short-lived and stored in backend memory; restarting the backend logs users out. Do not deploy this flow as a multi-user SaaS authentication system yet. Never commit OAuth secrets.
@@ -61,3 +61,7 @@ Cybersecurity tools and learning material are intended only for authorized labs,
 
 ## License
 MIT. See [LICENSE](LICENSE).
+
+
+## Release readiness
+This repository is an active starter project, not a finished hosted SaaS product. CI verifies the frontend TypeScript/Vite build and backend Maven packaging/tests. Before a public paid launch, configure and test real AI provider credentials, validate Copilot OAuth with an eligible account, perform end-to-end browser testing (including video export and batch controls), add production authentication and durable encrypted sessions, use shared/distributed rate limiting, configure HTTPS and secret management, deploy the services, add monitoring/backups, and integrate a payment provider with clear billing terms. The proposed trial and ₹99 pricing are UI/product concepts only; no payments are processed by this repository.
