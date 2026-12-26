@@ -27,9 +27,15 @@ Official references:
 - Install and validate a compatible Copilot CLI/SDK runtime in the backend deployment environment.
 - Add HTTPS, CSRF/state validation, secure session handling, rate limits, and a clear disconnect/revoke flow.
 
+## Repository implementation status (2026-12-27)
+
+A setup-only backend endpoint is available at `GET /api/copilot/status`. It reports whether `COPILOT_ENABLED` is set, whether a supported token environment variable is present, the configured CLI command, and whether live requests are enabled. It never returns token values. A React setup panel displays this information.
+
+This endpoint does **not** validate token authenticity, invoke the CLI, create an SDK session, or send prompts. `liveRequestsEnabled` deliberately remains `false`. The current implementation is a configuration/readiness foundation only.
+
 ## Current status
 
-**Research and architecture only — live Copilot authentication and inference are not enabled yet.** The repository does not currently contain an OAuth App client ID/secret, callback domain, or deployed backend runtime for the Copilot CLI. Do not display a connected status or promise Copilot requests until the OAuth flow and SDK session are tested end-to-end.
+**Research and architecture only — live Copilot authentication and inference are not enabled yet.** The repository does not currently contain an OAuth App client ID/secret, callback domain, or deployed backend runtime for the Copilot CLI. The status panel does not replace those prerequisites. Do not display a connected status or promise Copilot requests until the OAuth flow and SDK session are tested end-to-end.
 
 For local experiments, GitHub documents interactive signed-in-user authentication and environment-variable authentication. For a multi-user web product, use the documented OAuth approach and pass each user's token to that user's Copilot SDK client/session. Organization server-to-server authentication is subject to organization policy and billing configuration.
 
