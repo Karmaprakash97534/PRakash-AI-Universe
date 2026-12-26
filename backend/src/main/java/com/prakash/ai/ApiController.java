@@ -11,32 +11,35 @@ import org.springframework.web.server.ResponseStatusException;
 @CrossOrigin(origins = "*")
 public class ApiController {
   private final AiProviderService ai;
-  @Value("${ai.copilot.enabled:false}") private boolean copilotEnabled;
+  private final CopilotProviderService copilot;
   @Value("${ai.copilot.cli-command:copilot}") private String copilotCliCommand;
   @Value("${COPILOT_GITHUB_TOKEN:}") private String copilotToken;
   @Value("${GH_TOKEN:}") private String ghToken;
   @Value("${GITHUB_TOKEN:}") private String githubToken;
-  public ApiController(AiProviderService ai) { this.ai = ai; }
+  public ApiController(AiProviderService ai, CopilotProviderService copilot) { this.ai = ai; this.copilot = copilot; }
 
   @GetMapping("/health")
   public Map<String, Object> health() {
-    return Map.of("status", "ok", "service", "PRakash AI Universe API", "providers", java.util.List.of("ollama", "openai-compatible"));
+    return Map.of("status", "ok", "service", "PRakash AI Universe API", "providers", java.util.List.of("ollama", "openai-compatible", "github-copilot"));
   }
 
   @GetMapping("/copilot/status")
   public Map<String, Object> copilotStatus() {
     boolean tokenConfigured = !copilotToken.isBlank() || !ghToken.isBlank() || !githubToken.isBlank();
     String authMode = tokenConfigured ? "environment-token-configured" : "interactive-cli-login-required";
+    boolean copilotEnabled = copilot.isEnabled();
     return Map.of(
       "provider", "github-copilot-sdk",
       "enabled", copilotEnabled,
+      "sdkIntegrated", true,
+      "runtimeStarted", copilot.isRuntimeStarted(),
       "authenticationConfigured", tokenConfigured,
       "authMode", authMode,
       "cliCommand", copilotCliCommand,
-      "liveRequestsEnabled", false,
+      "liveRequestsEnabled", copilotEnabled,
       "message", copilotEnabled
-        ? "Copilot is enabled in configuration. CLI availability and authentication must still be verified before requests are enabled."
-        : "Copilot is not enabled yet. Configure COPILOT_ENABLED=true and install/authenticate the official Copilot CLI before enabling live requests."
+        ? "Copilot SDK integration is enabled. The runtime starts on the first request; verify an eligible account and authentication."
+        : "Copilot SDK is integrated but disabled. Set COPILOT_ENABLED=true and authenticate an eligible Copilot account to use it."
     );
   }
 
