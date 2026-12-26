@@ -10,7 +10,7 @@ export default function TaskCenter() {
   const [busy, setBusy] = useState(false);
 
   async function runTasks() {
-    const prompts = draft.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
+    const prompts = draft.split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
     if (!prompts.length || busy) return;
 
     const batch = prompts.map((prompt, index) => ({
@@ -55,7 +55,7 @@ export default function TaskCenter() {
     <div className="section-head"><div><span className="eyebrow">PARALLEL WORKSPACE</span><h2>Task Center</h2><p className="muted">Submit up to 10 prompts; 3 run at once and the rest wait in the queue.</p></div><span className="free-pill">MULTI-TASK</span></div>
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
-      <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\\nCreate 5 Selenium test cases for login\\nReview this REST API design'} rows={5} disabled={busy}/></label>
+      <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\nCreate 5 Selenium test cases for login\nReview this REST API design'} rows={5} disabled={busy}/></label>
       <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · Results stay until refresh.</small><div><button className="clear-tasks" type="button" onClick={() => setTasks([])} disabled={busy || tasks.length === 0}>Clear results</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
     <div className="task-list">
