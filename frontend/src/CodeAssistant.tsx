@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const languages = ['Java', 'Python', 'JavaScript', 'TypeScript', 'C', 'C++', 'C#', 'Go', 'Rust', 'PHP', 'Kotlin', 'SQL', 'Bash'];
+const languages = ['Java', 'Python', 'JavaScript', 'TypeScript', 'C', 'C++', 'C#', 'Go', 'Rust', 'PHP', 'Ruby', 'Kotlin', 'Swift', 'Dart', 'R', 'Scala', 'Elixir', 'Clojure', 'Haskell', 'Lua', 'Perl', 'SQL', 'PL/SQL', 'GraphQL', 'HTML', 'CSS', 'Shell (Bash)', 'PowerShell', 'Solidity', 'YAML', 'JSON'];
 const actions = [
   { value: 'generate', label: 'Generate code' },
   { value: 'explain', label: 'Explain code' },
@@ -23,7 +23,7 @@ export default function CodeAssistant() {
     const task = actions.find(item => item.value === action)?.label ?? 'Generate code';
     const prompt = [
       'Act as a careful senior software engineer.',
-      'Programming language: ' + language + '.',
+      'Programming language or format: ' + language + '.',
       'Task: ' + task + '.',
       'User request: ' + request.trim(),
       source.trim() ? 'Source code to work with:\n' + source.trim() : '',
@@ -48,7 +48,7 @@ export default function CodeAssistant() {
   }
 
   return <section className="code-assistant panel" id="code-assistant">
-    <div className="section-head"><div><span className="eyebrow">DEVELOPER WORKBENCH</span><h2>AI Code Assistant</h2><p className="muted">Generate · Explain · Debug · Test across popular programming languages.</p></div><span className="free-pill">PROVIDER-POWERED</span></div>
+    <div className="section-head"><div><span className="eyebrow">DEVELOPER WORKBENCH</span><h2>AI Code Assistant</h2><p className="muted">Generate · Explain · Debug · Test across 30+ languages and formats.</p></div><span className="free-pill">PROVIDER-POWERED</span></div>
     <div className="code-compose">
       <div className="code-options">
         <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
