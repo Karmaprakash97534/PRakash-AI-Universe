@@ -55,7 +55,7 @@ export default function VideoEditor() {
       args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', output);
       await engine.exec(args);
       const data = await engine.readFile(output);
-      const bytes = new Uint8Array(data);
+      const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(data);
       const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'video/mp4' }));
       const link = document.createElement('a'); link.href = url; link.download = output; link.click();
       URL.revokeObjectURL(url);
