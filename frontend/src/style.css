@@ -55,3 +55,12 @@
 .workspace-window.is-collapsed{min-height:0}.multi-window-grid>.workspace-window{max-height:none;overflow:hidden}
 .multi-window-grid>.workspace-window .window-content{max-height:680px;overflow:auto;scrollbar-width:thin;scrollbar-color:#465477 #0b1223}
 @media(max-width:850px){.workspace-window.is-maximized{grid-column:auto}.multi-window-grid>.workspace-window .window-content{max-height:none;overflow:visible}}
+
+
+/* Drag and resize controls for individual dashboard windows. */
+.window-chrome{cursor:grab;touch-action:none;user-select:none}.workspace-window.is-dragging{z-index:20;box-shadow:0 22px 50px #020611aa}.workspace-window.is-dragging .window-chrome{cursor:grabbing}
+.drag-hint{font-size:8px;letter-spacing:1px;color:#7283a8;margin-left:5px;opacity:.8}
+.multi-window-grid>.workspace-window{resize:both;min-width:280px;min-height:170px;max-width:100%;max-height:85vh;overflow:auto}
+.workspace-window.is-maximized{resize:none;max-width:none}.workspace-window.is-collapsed{resize:none;min-height:0}
+@media(max-width:850px){.multi-window-grid>.workspace-window{resize:vertical;min-width:0;width:100%;max-width:100%;max-height:none}.drag-hint{display:none}}
+@media(max-width:620px){.multi-window-grid>.workspace-window{resize:none}}
