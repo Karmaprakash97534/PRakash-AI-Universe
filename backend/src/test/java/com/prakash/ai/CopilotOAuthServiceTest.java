@@ -50,8 +50,9 @@ class CopilotOAuthServiceTest {
   }
 
   @Test
-  void oauthMustBeConfiguredBeforeStartingAuthorization() {
+  void oauthIsReportedUnconfiguredWhenCredentialsAreMissing() {
     CopilotOAuthService service = new CopilotOAuthService(RestClient.builder());
-    assertThrows(NullPointerException.class, service::isConfigured);
+    assertFalse(service.isConfigured());
+    assertThrows(IllegalStateException.class, service::createAuthorizationRequest);
   }
 }
