@@ -13,7 +13,7 @@ Official references:
 ## Implemented architecture for PRakash AI Universe
 
 1. The Spring Boot backend includes `CopilotProviderService`, backed by the official Microsoft Copilot Java SDK. The SDK runtime is started lazily on the first request and shut down with the application.
-2. The current provider uses the backend process identity (interactive signed-in account or supported token environment variable). Per-user OAuth and token isolation are still required before multi-user SaaS use.
+2. GitHub OAuth endpoints are implemented. The callback exchanges a one-time state-bound code and stores the returned token in a short-lived in-memory server session. An HttpOnly, SameSite=Lax cookie identifies that session; the token is never returned to React. A separate Copilot SDK client is created for each authenticated user's request and stopped after the response.
 3. Credentials remain server-side. Never put tokens in React, local storage, source control, or browser logs.
 4. The current chat adapter creates a fresh, isolated session per request. The SDK runs in `EMPTY` mode to avoid granting coding-agent tools to the chat UI.
 5. The existing `/api/chat` endpoint routes explicit `github-copilot` provider requests to the SDK. Responses currently return after completion (not streamed).
@@ -25,17 +25,18 @@ Official references:
 - Supply OAuth client ID and client secret through backend environment variables or a secret manager.
 - Confirm the Copilot plan/organization policy for each user.
 - Verify the matching SDK native runtime classifier for the deployment OS/architecture. This repository currently includes the Linux x64 runtime classifier.
-- Add HTTPS, CSRF/state validation, secure session handling, rate limits, and a clear disconnect/revoke flow.
+- Serve over HTTPS and set `COPILOT_COOKIE_SECURE=true`.
+- Replace the in-memory session map with a persistent encrypted session store before multi-instance or production use; add rate limits, CSRF protection for state-changing endpoints, token revocation, and session monitoring.
 
 ## Repository implementation status (2026-12-27)
 
 The backend now includes the official `com.microsoft:copilot-sdk` Java dependency and its matching `com.microsoft:copilot-sdk-runtime` Linux x64 artifact. `CopilotProviderService` starts the runtime lazily, creates a fresh session for each request, and uses `CopilotClientMode.EMPTY` so the chat integration does not enable coding-agent tools. `/api/chat` accepts `github-copilot`, `copilot`, and `microsoft-copilot` as provider identifiers. AI Studio and AI Code Assistant expose Copilot as an explicit provider choice. `GET /api/copilot/status` reports configuration, whether the SDK runtime has started, and whether requests are enabled by configuration; it never returns token values.
 
-The adapter has not yet been validated against a real Copilot account or a deployed runtime. CI compilation is the current verification target. Streaming, GitHub OAuth, per-user token isolation, account entitlement validation, and production session management remain future work.
+The adapter has not yet been validated against a real Copilot account or a deployed runtime. CI compilation is the current verification target. Streaming, real account entitlement validation, encrypted persistent session management, token revocation, multi-instance support, and production security review remain future work.
 
 ## Current status
 
-**SDK adapter implemented; live account validation is pending.** `COPILOT_ENABLED` defaults to `false`. Enable it only in a local or controlled backend after authenticating an eligible account. The repository does not include your OAuth client credentials or a deployed runtime. Do not describe Copilot as production-ready or multi-user-ready until OAuth, token isolation, runtime validation, and end-to-end tests are complete.
+**SDK adapter implemented; live account validation is pending.** `COPILOT_ENABLED` defaults to `false`. Enable it only in a local or controlled backend after authenticating an eligible account. The repository does not include your OAuth client credentials or a deployed runtime. OAuth connect/disconnect and per-request token isolation are implemented as an experimental prototype, but the in-memory session store is not durable and the flow has not been validated against a real Copilot account. Do not describe Copilot as production-ready or SaaS-ready until real-account end-to-end tests, persistent encrypted sessions, token revocation, runtime validation, and security review are complete.
 
 For local experiments, GitHub documents interactive signed-in-user authentication and environment-variable authentication. For a multi-user web product, use the documented OAuth approach and pass each user's token to that user's Copilot SDK client/session. Organization server-to-server authentication is subject to organization policy and billing configuration.
 
