@@ -1,13 +1,14 @@
-# GitHub Copilot integration plan
+# GitHub Copilot / Microsoft Copilot SDK integration plan
 
 ## Supported integration path
 
-Use the official GitHub Copilot SDK rather than reverse-engineering private endpoints or treating Copilot like a generic OpenAI-compatible API.
+Use the official Copilot SDK rather than reverse-engineering private endpoints or treating Copilot like a generic OpenAI-compatible API. The SDK is transitioning from the GitHub organization to the Microsoft organization; package names and documentation may change during that phased transition. Check the official quickstart before pinning a dependency.
 
 Official references:
 - https://docs.github.com/en/copilot/get-started/sdk-quickstart
 - https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate
 - https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/choosing-a-setup-path
+- https://github.com/microsoft/copilot-sdk (SDK repository and transition notice)
 
 ## Proposed architecture for PRakash AI Universe
 
@@ -31,6 +32,10 @@ Official references:
 **Research and architecture only — live Copilot authentication and inference are not enabled yet.** The repository does not currently contain an OAuth App client ID/secret, callback domain, or deployed backend runtime for the Copilot CLI. Do not display a connected status or promise Copilot requests until the OAuth flow and SDK session are tested end-to-end.
 
 For local experiments, GitHub documents interactive signed-in-user authentication and environment-variable authentication. For a multi-user web product, use the documented OAuth approach and pass each user's token to that user's Copilot SDK client/session. Organization server-to-server authentication is subject to organization policy and billing configuration.
+
+## SDK package transition
+
+The upstream SDK repository currently announces a phased move from `github/copilot-sdk` to `microsoft/copilot-sdk`. Existing package names and namespaces may remain during the transition; follow the current official quickstart and authentication guide when implementing. Do not guess a package version or hard-code an obsolete namespace.
 
 ## Product and cost note
 
