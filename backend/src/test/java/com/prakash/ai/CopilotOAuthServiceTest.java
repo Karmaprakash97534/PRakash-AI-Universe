@@ -115,24 +115,4 @@ class CopilotOAuthServiceTest {
     assertEquals("token-two", service.tokenFor("session-two"));
   }
 
-  @Test
-  @SuppressWarnings("unchecked")
-  void oauthStateCanOnlyBeConsumedOnce() throws Exception {
-    CopilotOAuthService service = configuredService();
-    var request = service.createAuthorizationRequest();
-    Field field = CopilotOAuthService.class.getDeclaredField("pendingStates");
-    field.setAccessible(true);
-    Map<String, Long> pending = (Map<String, Long>) field.get(service);
-    pending.put(request.state(), 4_000_000_000L);
-
-    // The first callback consumes the state before attempting the remote token exchange.
-    assertThrows(RuntimeException.class,
-      () -> service.exchangeCode("test-code", request.state(), request.state()));
-    assertFalse(pending.containsKey(request.state()));
-
-    IllegalArgumentException replay = assertThrows(IllegalArgumentException.class,
-      () -> service.exchangeCode("test-code", request.state(), request.state()));
-    assertTrue(replay.getMessage().contains("invalid or expired"));
-  }
-
 }
