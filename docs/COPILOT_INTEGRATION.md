@@ -1,0 +1,37 @@
+# GitHub Copilot integration plan
+
+## Supported integration path
+
+Use the official GitHub Copilot SDK rather than reverse-engineering private endpoints or treating Copilot like a generic OpenAI-compatible API.
+
+Official references:
+- https://docs.github.com/en/copilot/get-started/sdk-quickstart
+- https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate
+- https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/choosing-a-setup-path
+
+## Proposed architecture for PRakash AI Universe
+
+1. Add a dedicated backend Copilot adapter. Keep all Copilot SDK and CLI communication on the server side.
+2. Add a GitHub OAuth sign-in flow. Each user must authorize with their own GitHub identity and eligible Copilot entitlement, or use an organization-approved server-to-server setup.
+3. Store OAuth client secrets and session credentials only in server-side environment/secret storage. Never put them in React, local storage, source control, or browser logs.
+4. Create per-user Copilot sessions. Do not share one user's access token or conversation state with another user.
+5. Stream response events to the React UI through a backend endpoint. Apply request limits, timeouts, cancellation, audit-safe error handling, and explicit user consent before invoking tools.
+6. Expose Copilot as a separate provider option alongside Ollama and the existing OpenAI-compatible provider. Do not silently route prompts to Copilot.
+
+## Required setup before enabling live login
+
+- Register a GitHub OAuth App for the deployed application and configure its exact callback URL.
+- Supply OAuth client ID and client secret through backend environment variables or a secret manager.
+- Confirm the Copilot plan/organization policy for each user.
+- Install and validate a compatible Copilot CLI/SDK runtime in the backend deployment environment.
+- Add HTTPS, CSRF/state validation, secure session handling, rate limits, and a clear disconnect/revoke flow.
+
+## Current status
+
+**Research and architecture only — live Copilot authentication and inference are not enabled yet.** The repository does not currently contain an OAuth App client ID/secret, callback domain, or deployed backend runtime for the Copilot CLI. Do not display a connected status or promise Copilot requests until the OAuth flow and SDK session are tested end-to-end.
+
+For local experiments, GitHub documents interactive signed-in-user authentication and environment-variable authentication. For a multi-user web product, use the documented OAuth approach and pass each user's token to that user's Copilot SDK client/session. Organization server-to-server authentication is subject to organization policy and billing configuration.
+
+## Product and cost note
+
+A Copilot subscription or approved organization configuration is required for the corresponding authentication modes. Bring-your-own-key is a separate route and does not mean a user's Copilot subscription can be bypassed. Keep Copilot clearly labeled as an optional, separately authenticated provider.
