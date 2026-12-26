@@ -24,6 +24,8 @@ export default function TaskCenter() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [filter, setFilter] = useState<'All' | TaskStatus>('All');
+  const [batchProgress, setBatchProgress] = useState({ total: 0, finished: 0 });
+  const progressPercent = batchProgress.total ? Math.round(batchProgress.finished / batchProgress.total * 100) : 0;
   const visibleTasks = tasks.filter(task => filter === 'All' || task.status === filter);
 
   useEffect(() => {
@@ -53,6 +55,7 @@ export default function TaskCenter() {
     setDraft('');
     setNotice('');
     setBusy(true);
+    setBatchProgress({ total: batch.length, finished: 0 });
     let nextIndex = 0;
     async function worker() {
       while (nextIndex < batch.length) {
@@ -65,6 +68,8 @@ export default function TaskCenter() {
           setTasks(current => current.map(item => item.id === task.id
             ? { ...item, status: 'Failed', answer: error instanceof Error ? error.message : 'Unexpected task error.' }
             : item));
+        } finally {
+          setBatchProgress(current => ({ ...current, finished: Math.min(current.total, current.finished + 1) }));
         }
       }
     }
@@ -75,6 +80,7 @@ export default function TaskCenter() {
   async function retryTask(task: TaskItem) {
     if (busy) return;
     setBusy(true);
+    setBatchProgress({ total: 1, finished: 0 });
     setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Running', answer: '' } : item));
     try {
       const answer = await requestAnswer(task.prompt, task.provider);
@@ -83,7 +89,10 @@ export default function TaskCenter() {
       setTasks(current => current.map(item => item.id === task.id
         ? { ...item, status: 'Failed', answer: error instanceof Error ? error.message : 'Unexpected task error.' }
         : item));
-    } finally { setBusy(false); }
+    } finally {
+      setBatchProgress({ total: 1, finished: 1 });
+      setBusy(false);
+    }
   }
 
   function exportHistory() {
@@ -92,6 +101,16 @@ export default function TaskCenter() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = 'prakash-ai-task-history.json'; link.click(); URL.revokeObjectURL(url);
     setNotice('Task history exported as JSON.');
+  }
+
+  function exportCsv() {
+    const columns = ['id', 'createdAt', 'provider', 'status', 'prompt', 'answer'] as const;
+    const quote = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+    const rows = [columns.join(','), ...tasks.map(task => columns.map(column => quote(task[column])).join(','))];
+    const blob = new Blob([`\\uFEFF${rows.join('\\r\\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'prakash-ai-task-history.csv'; link.click(); URL.revokeObjectURL(url);
+    setNotice('Task history exported as CSV.');
   }
 
   async function importHistory(file?: File) {
@@ -126,9 +145,10 @@ export default function TaskCenter() {
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
       <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\nCreate 5 Selenium test cases for login\nReview this REST API design'} rows={5} disabled={busy}/></label>
-      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><label className="clear-tasks task-import-label">Import JSON<input type="file" accept="application/json,.json" onChange={event => { void importHistory(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={busy} /></label> <button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
+      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><label className="clear-tasks task-import-label">Import JSON<input type="file" accept="application/json,.json" onChange={event => { void importHistory(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={busy} /></label> <button className="clear-tasks" type="button" onClick={exportHistory} disabled={tasks.length === 0}>Export JSON</button> <button className="clear-tasks" type="button" onClick={exportCsv} disabled={tasks.length === 0}>Export CSV</button> <button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
     {notice && <p className="task-notice" role="status">{notice}</p>}
+    {batchProgress.total > 0 && <div className="task-progress" aria-live="polite"><div className="task-progress-label"><span>{busy ? 'Batch progress' : 'Last batch'}</span><b>{batchProgress.finished}/{batchProgress.total} · {progressPercent}%</b></div><progress value={batchProgress.finished} max={batchProgress.total} aria-label="Task batch progress" /></div>}
     <div className="task-summary"><span>{tasks.length} saved</span><span>{tasks.filter(task => task.status === 'Completed').length} completed</span><span>{tasks.filter(task => task.status === 'Failed').length} failed</span></div>
     <div className="task-filters" role="group" aria-label="Filter tasks">{(['All', 'Queued', 'Running', 'Completed', 'Failed'] as const).map(value => <button type="button" key={value} className={filter === value ? 'task-filter active' : 'task-filter'} onClick={() => setFilter(value)}>{value} ({value === 'All' ? tasks.length : tasks.filter(task => task.status === value).length})</button>)}</div>
     <div className="task-list">
