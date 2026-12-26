@@ -103,7 +103,7 @@ export default function VideoEditor() {
     <label className="video-upload"><input type="file" accept="video/*" onChange={e => chooseVideo(e.target.files?.[0])}/><span>＋ Choose video</span><small>MP4, MOV, WebM and browser-supported formats</small></label>
     {previewUrl && <div className="video-preview"><video src={previewUrl} controls onLoadedMetadata={e => { const d = e.currentTarget.duration; setDuration(d); setEnd(d); }}/></div>}
     {file && <>
-      <label className="video-upload music-upload"><input type="file" accept="audio/*" onChange={e => chooseMusic(e.target.files?.[0])}/><span>♫ {music ? 'Change background music' : '＋ Add background music'}</span><small>{music ? music.name + ' · replaces the video's original audio' : 'Choose an MP3, WAV, AAC or other browser-supported audio file'}</small></label>
+      <label className="video-upload music-upload"><input type="file" accept="audio/*" onChange={e => chooseMusic(e.target.files?.[0])}/><span>♫ {music ? 'Change background music' : '＋ Add background music'}</span><small>{music ? music.name + ' · replaces original audio' : 'Choose an MP3, WAV, AAC or other browser-supported audio file'}</small></label>
       {music && <div className="editor-field music-volume"><label>Background music volume: {musicVolume}%</label><input type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/><button type="button" className="clear-tasks" onClick={()=>setMusic(null)}>Remove music</button></div>}
       <div className="editor-controls">
         <div className="editor-field"><label>Trim start (seconds)</label><input type="number" min="0" max={duration || undefined} step="0.1" value={start} onChange={e=>setStart(Math.max(0, Number(e.target.value)))}/></div>
