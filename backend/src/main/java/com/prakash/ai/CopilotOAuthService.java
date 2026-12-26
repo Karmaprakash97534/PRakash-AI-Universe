@@ -30,7 +30,7 @@ public class CopilotOAuthService {
   }
 
   public boolean isConfigured() {
-    return !clientId.isBlank() && !clientSecret.isBlank();
+    return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
   }
 
   public AuthorizationRequest createAuthorizationRequest() {
