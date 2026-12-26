@@ -1,44 +1,64 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type TaskStatus = 'Queued' | 'Running' | 'Completed' | 'Failed';
-type TaskItem = { id: number; prompt: string; status: TaskStatus; answer: string };
+type TaskItem = { id: number; prompt: string; status: TaskStatus; answer: string; provider: string; createdAt: string };
+const HISTORY_KEY = 'prakash-ai-task-history';
+const MAX_HISTORY = 30;
+
+function readHistory(): TaskItem[] {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is TaskItem => item && typeof item.id === 'number'
+      && typeof item.prompt === 'string' && ['Queued', 'Running', 'Completed', 'Failed'].includes(item.status)
+      && typeof item.answer === 'string' && typeof item.provider === 'string' && typeof item.createdAt === 'string')
+      .map(item => item.status === 'Running' || item.status === 'Queued' ? { ...item, status: 'Failed', answer: 'The page was refreshed before this task finished. Retry it to run again.' } : item)
+      .slice(0, MAX_HISTORY);
+  } catch { return []; }
+}
 
 export default function TaskCenter() {
   const [draft, setDraft] = useState('');
   const [provider, setProvider] = useState('ollama');
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [tasks, setTasks] = useState<TaskItem[]>(readHistory);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    try { window.localStorage.setItem(HISTORY_KEY, JSON.stringify(tasks.slice(0, MAX_HISTORY))); }
+    catch { setNotice('Browser storage is unavailable; task history will not persist after refresh.'); }
+  }, [tasks]);
+
+  async function requestAnswer(prompt: string, selectedProvider: string): Promise<string> {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: prompt, provider: selectedProvider, compare: false })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || data.error || 'Provider request failed.');
+    return data.answer ?? data.message ?? 'No text response.';
+  }
 
   async function runTasks() {
-    const prompts = draft.split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
+    const prompts = draft.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean).slice(0, 10);
     if (!prompts.length || busy) return;
-
-    const batch = prompts.map((prompt, index) => ({
-      id: Date.now() + index,
-      prompt,
-      status: 'Queued' as TaskStatus,
-      answer: ''
+    const now = Date.now();
+    const batch = prompts.map((prompt, index): TaskItem => ({
+      id: now + index, prompt, status: 'Queued', answer: '', provider, createdAt: new Date().toISOString()
     }));
-    setTasks(current => [...batch, ...current].slice(0, 30));
+    setTasks(current => [...batch, ...current].slice(0, MAX_HISTORY));
     setDraft('');
+    setNotice('');
     setBusy(true);
-
     let nextIndex = 0;
     async function worker() {
       while (nextIndex < batch.length) {
         const task = batch[nextIndex++];
         setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Running' } : item));
         try {
-          const response = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: task.prompt, provider, compare: false })
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.message || data.error || 'Provider request failed.');
-          setTasks(current => current.map(item => item.id === task.id
-            ? { ...item, status: 'Completed', answer: data.answer ?? data.message ?? 'No text response.' }
-            : item));
+          const answer = await requestAnswer(task.prompt, task.provider);
+          setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Completed', answer } : item));
         } catch (error) {
           setTasks(current => current.map(item => item.id === task.id
             ? { ...item, status: 'Failed', answer: error instanceof Error ? error.message : 'Unexpected task error.' }
@@ -46,20 +66,40 @@ export default function TaskCenter() {
         }
       }
     }
-
     await Promise.all(Array.from({ length: Math.min(3, batch.length) }, () => worker()));
     setBusy(false);
+  }
+
+  async function retryTask(task: TaskItem) {
+    if (busy) return;
+    setBusy(true);
+    setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Running', answer: '' } : item));
+    try {
+      const answer = await requestAnswer(task.prompt, task.provider);
+      setTasks(current => current.map(item => item.id === task.id ? { ...item, status: 'Completed', answer } : item));
+    } catch (error) {
+      setTasks(current => current.map(item => item.id === task.id
+        ? { ...item, status: 'Failed', answer: error instanceof Error ? error.message : 'Unexpected task error.' }
+        : item));
+    } finally { setBusy(false); }
+  }
+
+  function copyResult(answer: string) {
+    void navigator.clipboard?.writeText(answer).then(() => setNotice('Result copied.')).catch(() => setNotice('Could not copy automatically; select the result text to copy.'));
   }
 
   return <section className="task-center panel" id="task-center">
     <div className="section-head"><div><span className="eyebrow">PARALLEL WORKSPACE</span><h2>Task Center</h2><p className="muted">Submit up to 10 prompts; 3 run at once and the rest wait in the queue.</p></div><span className="free-pill">MULTI-TASK</span></div>
     <div className="task-compose">
       <label className="editor-field"><span>AI provider</span><select value={provider} onChange={event => setProvider(event.target.value)} disabled={busy}><option value="ollama">Ollama (local)</option><option value="openai-compatible">OpenAI-compatible API</option></select></label>
-      <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\nCreate 5 Selenium test cases for login\nReview this REST API design'} rows={5} disabled={busy}/></label>
-      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · Results stay until refresh.</small><div><button className="clear-tasks" type="button" onClick={() => setTasks([])} disabled={busy || tasks.length === 0}>Clear results</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
+      <label className="editor-field"><span>Tasks (one prompt per line)</span><textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={'Explain Java interfaces with an example\\nCreate 5 Selenium test cases for login\\nReview this REST API design'} rows={5} disabled={busy}/></label>
+      <div className="task-actions"><small>Up to 10 prompts per batch · Maximum 3 active requests · History saved in this browser (30 items).</small><div><button className="clear-tasks" type="button" onClick={() => { setTasks([]); setNotice('Task history cleared from this browser.'); }} disabled={busy || tasks.length === 0}>Clear history</button> <button className="export-button" onClick={runTasks} disabled={busy || !draft.trim()}>{busy ? 'Running tasks…' : 'Run task batch ↗'}</button></div></div>
     </div>
+    {notice && <p className="task-notice" role="status">{notice}</p>}
+    <div className="task-summary"><span>{tasks.length} saved</span><span>{tasks.filter(task => task.status === 'Completed').length} completed</span><span>{tasks.filter(task => task.status === 'Failed').length} failed</span></div>
     <div className="task-list">
-      {tasks.length === 0 ? <p className="editor-note">Your task results will appear here. Try separate prompts for coding, explanations, and test-case generation.</p> : tasks.map(task => <article className="task-item" key={task.id}><div className="task-title"><b>{task.prompt}</b><span className={'task-status ' + task.status.toLowerCase()}>{task.status}</span></div>{task.answer && <p>{task.answer}</p>}</article>)}
+      {tasks.length === 0 ? <p className="editor-note">Your task results will appear here. Try separate prompts for coding, explanations, and test-case generation.</p> : tasks.map(task => <article className="task-item" key={task.id}><div className="task-title"><b>{task.prompt}</b><span className={'task-status ' + task.status.toLowerCase()}>{task.status}</span></div><div className="task-meta"><span>{task.provider} · {new Date(task.createdAt).toLocaleString()}</span><div>{task.status === 'Failed' && <button type="button" className="task-mini-action" onClick={() => retryTask(task)} disabled={busy}>Retry</button>} {task.answer && task.status === 'Completed' && <button type="button" className="task-mini-action" onClick={() => copyResult(task.answer)}>Copy result</button>} <button type="button" className="task-mini-action" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))} disabled={busy}>Remove</button></div></div>{task.answer && <p>{task.answer}</p>}</article>)}
     </div>
+    <p className="task-storage-note">History is stored only in this browser on this device. Tasks do not continue running after you close or refresh the page.</p>
   </section>;
 }
