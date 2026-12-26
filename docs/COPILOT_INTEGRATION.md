@@ -32,7 +32,7 @@ Official references:
 
 The backend now includes the official `com.microsoft:copilot-sdk` Java dependency and its matching `com.microsoft:copilot-sdk-runtime` Linux x64 artifact. `CopilotProviderService` starts the runtime lazily, creates a fresh session for each request, and uses `CopilotClientMode.EMPTY` so the chat integration does not enable coding-agent tools. `/api/chat` accepts `github-copilot`, `copilot`, and `microsoft-copilot` as provider identifiers. AI Studio and AI Code Assistant expose Copilot as an explicit provider choice. `GET /api/copilot/status` reports configuration, whether the SDK runtime has started, and whether requests are enabled by configuration; it never returns token values.
 
-The adapter has not yet been validated against a real Copilot account or a deployed runtime. CI compilation is the current verification target. Streaming, real account entitlement validation, encrypted persistent session management, token revocation, multi-instance support, and production security review remain future work.
+The adapter has not yet been validated against a real Copilot account or a deployed runtime. CI compilation is the current verification target. Streaming, real account entitlement validation, encrypted persistent session management, multi-instance support, and production security review remain future work. Disconnect now removes the local session and attempts GitHub OAuth token revocation; the latest DELETE-request implementation is awaiting a green CI run.
 
 ## Current status
 
@@ -51,7 +51,7 @@ A Copilot subscription or approved organization configuration is required for th
 
 The backend test suite includes checks that Copilot is disabled by default, a user token is required before a per-user Copilot client can start, the status response does not expose session identifiers or access tokens, and chat requests reject blank or oversized prompts. GitHub Actions runs `mvn -B verify` so backend tests execute as part of CI rather than packaging with tests skipped.
 
-These tests are focused unit-level safeguards; they do not prove a real GitHub OAuth round trip, Copilot entitlement, encrypted persistence, token revocation, or multi-instance behavior. OAuth access tokens are currently held in an in-memory server map and are lost on restart. Persistent encrypted session storage and explicit revocation remain required before production use.
+These tests are focused unit-level safeguards; they do not prove a real GitHub OAuth round trip, Copilot entitlement, encrypted persistence, token revocation, or multi-instance behavior. OAuth access tokens are currently held in an in-memory server map and are lost on restart. Persistent encrypted session storage, automated expiry cleanup, real-account end-to-end verification, and production security review remain required before production use. Disconnect attempts remote token revocation after immediately invalidating the local session.
 ## Disconnect and token revocation
 
 When a user disconnects Copilot, the backend now removes the browser session from its local session map first, then attempts to revoke that individual OAuth app token through GitHub's `DELETE /applications/{client_id}/token` endpoint using OAuth app Basic Authentication. A remote revocation failure does not restore or retain the local session. Users can also review/revoke the OAuth app under GitHub Settings → Applications. This behavior follows GitHub's documented OAuth authorization endpoints: https://docs.github.com/en/rest/apps/oauth-applications.
