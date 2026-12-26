@@ -42,7 +42,7 @@ Open Task Center to enter one prompt per line (up to 10) and run them concurrent
 - Set `compare:true` to request both Ollama and the OpenAI-compatible provider.
 
 ## Planned, not yet integrated
-GitHub Copilot, Microsoft Copilot, Gemini, Claude, image/audio generation, RAG/vector search, user authentication, persistent task queues, and payment processing are not active integrations in this starter. Some providers require their own OAuth, subscription, or product-specific APIs; they cannot be enabled by simply entering a generic API key.
+GitHub Copilot, Microsoft Copilot, Gemini, Claude, image/audio generation, RAG/vector search, user authentication, persistent task queues, and payment processing are not active integrations in this starter. Some providers require their own OAuth, subscription, or product-specific APIs; they cannot be enabled by simply entering a generic API key. The verified GitHub Copilot SDK integration architecture and prerequisites are documented in [docs/COPILOT_INTEGRATION.md](docs/COPILOT_INTEGRATION.md).
 
 ## Pricing concept only
 - Proposed 10-day free trial.
