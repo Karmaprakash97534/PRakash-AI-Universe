@@ -12,18 +12,20 @@ import org.springframework.web.client.RestClientResponseException;
 @Service
 public class AiProviderService {
   private final RestClient http;
+  private final CopilotProviderService copilot;
   @Value("\u0024{ai.ollama.base-url:http://localhost:11434}") private String ollamaBaseUrl;
   @Value("\u0024{ai.ollama.model:llama3.2}") private String ollamaModel;
   @Value("\u0024{ai.openai.base-url:https://api.openai.com/v1}") private String openAiBaseUrl;
   @Value("\u0024{ai.openai.api-key:}") private String openAiApiKey;
   @Value("\u0024{ai.openai.model:gpt-4o-mini}") private String openAiModel;
 
-  public AiProviderService(RestClient.Builder builder) { this.http = builder.build(); }
+  public AiProviderService(RestClient.Builder builder, CopilotProviderService copilot) { this.http = builder.build(); this.copilot = copilot; }
 
   public String answer(String provider, String prompt) {
     return switch (provider.toLowerCase()) {
       case "ollama" -> askOllama(prompt);
       case "openai", "openai-compatible" -> askOpenAi(prompt);
+      case "copilot", "github-copilot", "microsoft-copilot" -> copilot.answer(prompt);
       default -> throw new IllegalArgumentException("Unsupported provider: " + provider);
     };
   }
