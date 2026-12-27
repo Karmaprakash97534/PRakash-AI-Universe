@@ -10,6 +10,7 @@ import ProjectGenerator from './ProjectGenerator';
 import ApiFrameworkBuilder from './ApiFrameworkBuilder';
 import CareerCoach from './CareerCoach';
 import CopilotSetup from './CopilotSetup';
+import CustomerResearch from './CustomerResearch';
 
 const groups = {
   'Programming': 'Java · Python · JavaScript · TypeScript · C · C++ · C# · Go · Rust · PHP · Ruby · Kotlin · Swift · Dart · R · Scala · Elixir · Clojure · Haskell · Lua · Perl · SQL · PL/SQL · GraphQL · HTML · CSS · Bash · PowerShell · Solidity · YAML · JSON',
@@ -191,7 +192,7 @@ export default function App() {
   useEffect(() => { try { window.localStorage.setItem('prakash-ai-custom-groups', JSON.stringify(customGroups)); } catch { /* Custom groups remain usable in this session. */ } }, [customGroups]);
   useEffect(() => { try { window.localStorage.setItem('prakash-ai-tool-groups', JSON.stringify(toolGroups)); } catch { /* Tool assignments remain usable in this session. */ } }, [toolGroups]);
   const workspaceForTool = (name: string) => {
-    if (['AI Studio','GitHub Copilot Setup','Task Center'].includes(name)) return 'AI';
+    if (['AI Studio','GitHub Copilot Setup','Task Center','Customer Research Hub'].includes(name)) return 'AI';
     if (['AI Code Assistant','Project Generator','Technology Directory'].includes(name)) return 'Development';
     if (['QA Testing Assistant','API Automation Builder','Resume & Interview Coach'].includes(name)) return 'Testing';
     if (['AWS Learning','DevOps & Linux','Cybersecurity Lab'].includes(name)) return 'Cloud & DevOps';
@@ -230,7 +231,8 @@ export default function App() {
     ['API Automation Builder','Create API test framework starter plans','#api-framework-builder'],
     ['Resume & Interview Coach','Review resumes and practice interviews','#career-coach'],
     ['Free Video Editor','Edit clips and export in your browser','#video-editor'],
-    ['Technology Directory','Search the programming and tools catalog','#tool-directory']
+    ['Technology Directory','Search the programming and tools catalog','#tool-directory'],
+    ['Customer Research Hub','Record customer interviews and validate startup problems','#customer-research']
   ];
 
   async function send() {
@@ -273,6 +275,7 @@ export default function App() {
       {launchers.every(([name,desc])=>!((activeWorkspace==='All' || (customGroups.includes(activeWorkspace) ? toolGroups[name]===activeWorkspace : workspaceForTool(name)===activeWorkspace)) && (name+' '+desc).toLowerCase().includes(launcherSearch.toLowerCase()))) && <p className="muted">No matching module. Try another keyword.</p>}</section>
       <div className={multiWindow ? "multi-window-grid" : "multi-window-stack"}>
       <WindowFrame title="GitHub Copilot Setup"><CopilotSetup /></WindowFrame>
+      <WindowFrame title="Customer Research Hub"><CustomerResearch /></WindowFrame>
       <WindowFrame title="Task Center"><TaskCenter /></WindowFrame>
       <WindowFrame title="Cybersecurity Lab"><CybersecurityLab /></WindowFrame>
       <WindowFrame title="Project Generator"><ProjectGenerator /></WindowFrame>
