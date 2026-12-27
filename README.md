@@ -1,6 +1,6 @@
 # PRakash AI Universe
 
-A unified AI workspace starter that brings provider-backed chat, response comparison, and a developer-tool directory into one dashboard.
+A unified AI workspace starter for AI tools, developer workflows, QA automation scaffolds, and business workflow experiments in one dashboard. See [the zero-budget startup execution plan](docs/STARTUP_EXECUTION_PLAN.md) for the India-first validation roadmap.
 
 ## Current features
 - React + TypeScript single-window workspace with a searchable quick-launch panel for all modules.
@@ -51,7 +51,7 @@ Set these variables on the backend only: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH
 ## GitHub Copilot (optional, experimental)
 The official Microsoft Copilot Java SDK is integrated as an optional provider. The workspace includes a GitHub OAuth connect/disconnect flow; each browser session is mapped to its own server-side token and a separate SDK client is created for each request. This is experimental and not production-ready: the session store is in-memory, there is no encrypted persistent session store or multi-instance support, and a real eligible Copilot account has not yet been end-to-end tested. See [docs/COPILOT_INTEGRATION.md](docs/COPILOT_INTEGRATION.md).
 
-## Pricing concept only
+## Startup validation\nSee [docs/STARTUP_EXECUTION_PLAN.md](docs/STARTUP_EXECUTION_PLAN.md) for the initial customer profile, MVP scope, interview script, 30-day validation plan, pricing experiments, and pre-launch requirements. This repository is still a product starter, not a registered company or hosted paid SaaS.\n\n## Pricing concept only
 - Proposed 10-day free trial.
 - Proposed ₹99/month for the next 3 paid months.
 - No checkout or billing is connected. Renewal pricing and terms must be disclosed before a paid launch.
