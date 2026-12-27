@@ -143,6 +143,9 @@ Do not spend the initial ₹0 budget on incorporation before validating demand. 
 - [x] Product direction selected: all-in-one AI workspace.
 - [x] Budget constraint selected: ₹0 / open-source-first.
 - [x] Market sequence selected: India first, then worldwide.
+- [x] Local Customer Research Hub added to the workspace (browser-only storage; not a remote feedback service).
+- [x] Customer discovery interview guide and outreach templates added.
+- [x] README updated with research workflow and privacy limitations.
 - [ ] 15 customer interviews completed.
 - [ ] QA MVP pilot validated by external users.
 - [ ] First paying customer.
