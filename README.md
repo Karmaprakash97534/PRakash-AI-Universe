@@ -8,7 +8,7 @@ A unified AI workspace starter for AI tools, developer workflows, QA automation 
 - Real Ollama chat integration through `/api/chat`.
 - OpenAI-compatible chat-completions integration through `/api/chat`.
 - Compare mode that requests both configured providers and returns each result or a provider-specific error.
-- Task Center runs up to 10 independent prompts concurrently against the selected configured AI provider, with per-task status and results (in-memory for the current page session).\n- Free browser-based video editor powered by FFmpeg WebAssembly: trim clips, remove audio, resize output, and export MP4. Video processing stays on the user's device; the engine is fetched from a public CDN on first export.
+- Task Center runs up to 10 independent prompts concurrently against the selected configured AI provider, with per-task status and results (in-memory for the current page session).\n- Customer Research Hub records discovery notes locally in the current browser and exports JSON/CSV; it does not submit or sync feedback to a server.\n- Free browser-based video editor powered by FFmpeg WebAssembly: trim clips, remove audio, resize output, and export MP4. Video processing stays on the user's device; the engine is fetched from a public CDN on first export.
 - Technology directory covering programming, frontend/backend, DevOps, AWS/cloud, QA/testing, Linux, and authorized cybersecurity learning.
 - AI project generator for Java/Spring Boot, Python/FastAPI/Django, and selected full-stack combinations (generates starter plans and code snippets; does not create files automatically).
 - API automation framework builder for REST Assured, Playwright API, Pytest, Postman collections, and Cypress (generates scaffolding text; does not execute tests).
@@ -51,7 +51,7 @@ Set these variables on the backend only: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH
 ## GitHub Copilot (optional, experimental)
 The official Microsoft Copilot Java SDK is integrated as an optional provider. The workspace includes a GitHub OAuth connect/disconnect flow; each browser session is mapped to its own server-side token and a separate SDK client is created for each request. This is experimental and not production-ready: the session store is in-memory, there is no encrypted persistent session store or multi-instance support, and a real eligible Copilot account has not yet been end-to-end tested. See [docs/COPILOT_INTEGRATION.md](docs/COPILOT_INTEGRATION.md).
 
-## Startup validation\nSee [docs/STARTUP_EXECUTION_PLAN.md](docs/STARTUP_EXECUTION_PLAN.md) for the initial customer profile, MVP scope, interview script, 30-day validation plan, pricing experiments, and pre-launch requirements. This repository is still a product starter, not a registered company or hosted paid SaaS.\n\n## Pricing concept only
+## Startup validation\nSee [docs/STARTUP_EXECUTION_PLAN.md](docs/STARTUP_EXECUTION_PLAN.md) for the initial customer profile, MVP scope, 30-day validation plan, pricing experiments, and pre-launch requirements. Use [docs/CUSTOMER_DISCOVERY_KIT.md](docs/CUSTOMER_DISCOVERY_KIT.md) for outreach messages and interview questions. The in-app Customer Research Hub is a local notebook only; it does not collect feedback centrally. This repository is still a product starter, not a registered company or hosted paid SaaS.\n\n## Pricing concept only
 - Proposed 10-day free trial.
 - Proposed ₹99/month for the next 3 paid months.
 - No checkout or billing is connected. Renewal pricing and terms must be disclosed before a paid launch.
