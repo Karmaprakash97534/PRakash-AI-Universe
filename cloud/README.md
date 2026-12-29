@@ -4,7 +4,7 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 
 ## Current capabilities
 - Enforce an atomic per-customer active deployment quota (queued + building); default limit is three and a full quota returns HTTP 429. Terminal jobs release a slot.
-- Record customer provisioning, API-key revocation, and API-key rotation in a metadata-only security audit table; plaintext API keys and admin secrets are never written to audit events.
+- Record customer provisioning, API-key revocation, API-key rotation, deployment creation, worker claims, and terminal deployment outcomes in a metadata-only audit table; plaintext API keys and admin/worker secrets are never written to audit events.
 - Provision customer records through an admin-token-protected internal endpoint.
 - Revoke an active customer API key through an admin-token-protected internal endpoint; revoked keys immediately fail customer authentication.
 - Rotate an active customer API key through an admin-token-protected internal endpoint; the old key is invalidated and the new key is returned once.
@@ -58,7 +58,7 @@ Copy `.env.example` to your local environment configuration and set values throu
 - `PRAKASH_CLOUD_ADMIN_TOKEN`: long random secret required to provision customers and manage API keys. Never commit the real token.
 - `PRAKASH_CLOUD_MAX_ACTIVE_DEPLOYMENTS`: maximum queued plus building deployments per customer; defaults to `3`. Set a positive integer.
 
-Security audit events currently cover customer provisioning, API-key revocation, and key rotation. They are stored locally in SQLite for internal diagnostics; no public audit API or retention/archival policy is provided yet.
+Security audit events cover customer provisioning, API-key revocation, key rotation, deployment creation, worker claims, and terminal deployment outcomes. They are stored locally in SQLite for internal diagnostics; no public audit API or retention/archival policy is provided yet.
 
 ## API
 - `GET /health`
