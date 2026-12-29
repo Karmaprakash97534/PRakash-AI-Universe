@@ -1,21 +1,22 @@
 """PRakash Cloud MVP control-plane API.
 
-This starter records deployment requests only. It intentionally does not execute
-untrusted repository code or launch containers.
+This service records deployment requests. It does not execute untrusted code
+or launch customer containers.
 """
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, List
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, status
 from pydantic import AnyHttpUrl, BaseModel, Field, field_validator
 
+from control_plane import database
+
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.1.0",
-    description="Early control-plane scaffold for PRakash Cloud.",
+    version="0.2.0",
+    description="Control-plane API with persistent deployment metadata.",
 )
 
 
@@ -50,8 +51,11 @@ class Deployment(BaseModel):
     message: str
 
 
-# Temporary in-memory store. Replace with PostgreSQL before multi-user use.
-deployments: Dict[str, Deployment] = {}
+database.init_db()
+
+
+def to_deployment(row: dict) -> Deployment:
+    return Deployment(**row)
 
 
 @app.get("/health")
@@ -66,31 +70,28 @@ def health() -> dict:
 )
 def create_deployment(payload: DeploymentRequest) -> Deployment:
     deployment_id = str(uuid4())
-    deployment = Deployment(
-        id=deployment_id,
-        project_name=payload.project_name,
-        repository_url=str(payload.repository_url),
-        branch=payload.branch,
-        state=DeploymentState.QUEUED,
-        created_at=datetime.now(timezone.utc),
-        message="Request accepted. Build worker integration is not enabled yet.",
-    )
-    deployments[deployment_id] = deployment
-    return deployment
+    created_at = datetime.now(timezone.utc)
+    record = {
+        "id": deployment_id,
+        "project_name": payload.project_name,
+        "repository_url": str(payload.repository_url),
+        "branch": payload.branch,
+        "state": DeploymentState.QUEUED.value,
+        "created_at": created_at.isoformat(),
+        "message": "Request accepted. Isolated build worker integration is not enabled yet.",
+    }
+    database.insert_deployment(record)
+    return to_deployment(record)
 
 
-@app.get("/api/v1/deployments", response_model=List[Deployment])
-def list_deployments() -> List[Deployment]:
-    return sorted(
-        deployments.values(),
-        key=lambda item: item.created_at,
-        reverse=True,
-    )
+@app.get("/api/v1/deployments", response_model=list[Deployment])
+def list_deployments() -> list[Deployment]:
+    return [to_deployment(row) for row in database.fetch_deployments()]
 
 
 @app.get("/api/v1/deployments/{deployment_id}", response_model=Deployment)
 def get_deployment(deployment_id: str) -> Deployment:
-    deployment = deployments.get(deployment_id)
-    if deployment is None:
+    record = database.fetch_deployment(deployment_id)
+    if record is None:
         raise HTTPException(status_code=404, detail="Deployment not found")
-    return deployment
+    return to_deployment(record)
