@@ -661,3 +661,66 @@ def test_deployment_log_validation_and_pagination(monkeypatch):
     )
     assert [item["message"] for item in next_page.json()] == ["second"]
     assert client.get(f"/api/v1/deployments/{created['id']}/logs?limit=201").status_code == 422
+
+
+def test_worker_metrics_are_stored_and_customer_can_read_them(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "metrics-worker-secret")
+    created = create_deployment()
+    claimed = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "metrics-worker-secret"},
+        json={"worker_id": "metrics-worker", "lease_seconds": 120},
+    )
+    assert claimed.status_code == 200
+    posted = client.post(
+        f"/internal/v1/deployments/{created['id']}/metrics",
+        headers={"X-Worker-Token": "metrics-worker-secret"},
+        json={
+            "worker_id": "metrics-worker", "cpu_percent": 37.5,
+            "memory_used_bytes": 256000000, "memory_limit_bytes": 512000000,
+            "build_duration_ms": 12500,
+        },
+    )
+    assert posted.status_code == 201
+    fetched = client.get(f"/api/v1/deployments/{created['id']}/metrics")
+    assert fetched.status_code == 200
+    assert fetched.json()[0]["cpu_percent"] == 37.5
+    assert fetched.json()[0]["memory_used_bytes"] == 256000000
+
+
+def test_worker_cannot_submit_metrics_without_own_active_lease(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "metrics-worker-secret")
+    created = create_deployment()
+    response = client.post(
+        f"/internal/v1/deployments/{created['id']}/metrics",
+        headers={"X-Worker-Token": "metrics-worker-secret"},
+        json={
+            "worker_id": "other-worker", "cpu_percent": 10,
+            "memory_used_bytes": 10, "memory_limit_bytes": 20,
+            "build_duration_ms": 100,
+        },
+    )
+    assert response.status_code == 409
+
+
+def test_customer_cannot_read_another_tenants_metrics():
+    created = create_deployment()
+    app.dependency_overrides[get_customer_id] = lambda: "different-customer"
+    response = client.get(f"/api/v1/deployments/{created['id']}/metrics")
+    assert response.status_code == 404
+
+
+def test_metrics_reject_out_of_range_values_and_limit():
+    created = create_deployment()
+    invalid = client.post(
+        f"/internal/v1/deployments/{created['id']}/metrics",
+        json={
+            "worker_id": "metrics-worker", "cpu_percent": 120,
+            "memory_used_bytes": -1, "memory_limit_bytes": 0,
+            "build_duration_ms": 1,
+        },
+    )
+    assert invalid.status_code == 422
+    assert client.get(
+        f"/api/v1/deployments/{created['id']}/metrics?limit=201"
+    ).status_code == 422
