@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from control_plane import database
-from control_plane.main import app
+from control_plane.main import app, get_customer_id
 
 client = TestClient(app)
 
@@ -12,6 +12,9 @@ def isolated_database(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", str(tmp_path / "test.db"))
     database.init_db()
     monkeypatch.delenv("PRAKASH_CLOUD_WORKER_TOKEN", raising=False)
+    app.dependency_overrides[get_customer_id] = lambda: "test-customer"
+    yield
+    app.dependency_overrides.pop(get_customer_id, None)
 
 
 def create_deployment():
@@ -370,3 +373,33 @@ def test_accepts_github_git_suffix():
         },
     )
     assert response.status_code == 202
+
+
+def test_customer_api_requires_bearer_key_when_dependency_is_not_overridden():
+    app.dependency_overrides.pop(get_customer_id, None)
+    response = client.get("/api/v1/deployments")
+    assert response.status_code == 401
+
+
+def test_admin_can_provision_customer_and_key_is_hashed(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    response = client.post(
+        "/internal/v1/customers",
+        headers={"X-Admin-Token": "admin-test-token"},
+        json={"name": "Example Tenant"},
+    )
+    assert response.status_code == 201
+    result = response.json()
+    assert result["api_key"].startswith("pk_live_")
+    digest = __import__("hashlib").sha256(result["api_key"].encode()).hexdigest()
+    stored = database.find_active_customer_by_key_hash(digest)
+    assert stored["id"] == result["customer_id"]
+    assert result["api_key"] not in str(stored)
+
+
+def test_customer_api_key_cannot_read_other_tenant_records():
+    app.dependency_overrides[get_customer_id] = lambda: "tenant-a"
+    created = create_deployment()
+    app.dependency_overrides[get_customer_id] = lambda: "tenant-b"
+    assert client.get(f"/api/v1/deployments/{created['id']}").status_code == 404
+    assert client.get("/api/v1/deployments").json() == []
