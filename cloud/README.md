@@ -9,7 +9,7 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 - Provide worker-only claim and deployment-state endpoints protected by a shared token.
 - Atomically assign the oldest queued deployment metadata record to one worker and record a lease expiry.
 - Renew a non-expired lease through a worker heartbeat endpoint.
-- Requeue expired worker claims when the next worker requests a deployment.
+- Requeue expired worker claims when the next worker requests a deployment, with a three-attempt cap and terminal failure after the cap.
 - Enforce basic state transitions: queued -> building -> live/failed.
 - Run API tests through GitHub Actions.
 
@@ -46,6 +46,7 @@ The internal endpoints only claim deployment metadata and record state transitio
 - There is no customer authentication or per-user authorization yet.
 - There is no build executor yet. The claim endpoint is a minimal SQLite-backed queue primitive, not a running worker service.
 - Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, retry limit, or dead-letter queue.
+- Each deployment permits three worker claims by default; an expired third claim is marked failed rather than requeued. This is a bounded retry safeguard, not a full dead-letter queue.
 - The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
 - The API does not clone repositories, build images, or run customer applications.
 - Never execute untrusted customer code on the control-plane host.
