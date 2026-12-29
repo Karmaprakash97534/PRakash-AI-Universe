@@ -52,6 +52,17 @@ def init_db() -> None:
             connection.execute("ALTER TABLE deployments ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
         if "max_attempts" not in columns:
             connection.execute("ALTER TABLE deployments ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS deployment_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                deployment_id TEXT NOT NULL REFERENCES deployments(id) ON DELETE CASCADE,
+                worker_id TEXT NOT NULL,
+                level TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_deployment_logs_deployment_id ON deployment_logs(deployment_id, id)")
         connection.execute("""CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
         connection.execute("""CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_type TEXT NOT NULL, actor_id TEXT, event_type TEXT NOT NULL, target_id TEXT, created_at TEXT NOT NULL)""")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_audit_events_created ON audit_events(created_at DESC)")
@@ -307,3 +318,55 @@ def check_database() -> bool:
         return True
     except sqlite3.Error:
         return False
+
+
+def insert_worker_log(deployment_id: str, worker_id: str, level: str, message: str, created_at: str, max_rows: int = 1000) -> Optional[Dict[str, Any]]:
+    """Store a log line only for the current worker's active deployment lease."""
+    now = datetime.now(timezone.utc).isoformat()
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        owner = connection.execute(
+            """SELECT id FROM deployments
+               WHERE id = ? AND state = 'building' AND claimed_by = ?
+                 AND lease_expires_at IS NOT NULL AND lease_expires_at >= ?""",
+            (deployment_id, worker_id, now),
+        ).fetchone()
+        if owner is None:
+            return None
+        connection.execute(
+            """INSERT INTO deployment_logs
+               (deployment_id, worker_id, level, message, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (deployment_id, worker_id, level, message, created_at),
+        )
+        connection.execute(
+            """DELETE FROM deployment_logs
+               WHERE deployment_id = ? AND id NOT IN (
+                   SELECT id FROM deployment_logs WHERE deployment_id = ?
+                   ORDER BY id DESC LIMIT ?
+               )""",
+            (deployment_id, deployment_id, max_rows),
+        )
+        row = connection.execute(
+            """SELECT id, deployment_id, worker_id, level, message, created_at
+               FROM deployment_logs WHERE deployment_id = ?
+               ORDER BY id DESC LIMIT 1""",
+            (deployment_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def fetch_customer_deployment_logs(deployment_id: str, customer_id: str, after_id: int = 0, limit: int = 200) -> List[Dict[str, Any]]:
+    """Return log lines only when the deployment belongs to the requesting tenant."""
+    with get_connection() as connection:
+        rows = connection.execute(
+            """SELECT logs.id, logs.deployment_id, logs.worker_id, logs.level,
+                      logs.message, logs.created_at
+               FROM deployment_logs AS logs
+               JOIN deployments AS deployments ON deployments.id = logs.deployment_id
+               WHERE logs.deployment_id = ? AND deployments.customer_id = ?
+                 AND logs.id > ?
+               ORDER BY logs.id ASC LIMIT ?""",
+            (deployment_id, customer_id, after_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
