@@ -244,3 +244,10 @@ Docker's create payload does not enforce the contract's wall-clock timeout or wo
 `worker.build_supervision.inspect_workspace(path, max_bytes, max_files=10000)` counts regular files and bytes in an existing workspace, rejects symlinks/special entries, and fails when the configured budget is exceeded. `create_deadline(timeout_seconds)` creates a monotonic deadline (1–1,800 seconds), and `deadline_status(deadline)` reports remaining time and expiry.
 
 These are decision/accounting helpers only. They do not reserve disk space, impose a hard filesystem quota, launch a watchdog, or terminate a process/container. A production worker must enforce disk quotas and kill expired workloads at the isolated runtime boundary. Customer-code execution remains disabled.
+
+
+## Customer cancellation (queued jobs only)
+
+Customers can cancel their own queued deployment with `POST /api/v1/deployments/{deployment_id}/cancel`. The operation is atomic, tenant-scoped, records an audit event, and changes the state to `cancelled`, releasing the active-deployment quota. Repeated cancellation or cancellation after a worker has claimed the job returns HTTP 409; another tenant's deployment returns 404.
+
+This MVP does not force-stop a building workload. Safe in-flight cancellation requires a worker acknowledgement protocol and an isolated runtime termination/cleanup mechanism. The API deliberately refuses to imply that a running process was stopped. No customer-code execution is enabled.
