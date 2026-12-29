@@ -121,7 +121,7 @@ def test_worker_rejects_invalid_token(monkeypatch):
     response = client.patch(
         f"/internal/v1/deployments/{created['id']}/state",
         headers={"X-Worker-Token": "wrong-token"},
-        json={"state": "building", "message": "Worker picked up job"},
+        json={"worker_id": "worker-a", "state": "building", "message": "Worker picked up job"},
     )
     assert response.status_code == 401
 
