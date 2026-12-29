@@ -130,6 +130,25 @@ class WorkerClaimRequest(BaseModel):
     lease_seconds: int = Field(default=300, ge=30, le=900)
 
 
+class WorkerMetricRequest(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
+    cpu_percent: float = Field(ge=0, le=100)
+    memory_used_bytes: int = Field(ge=0, le=2**63 - 1)
+    memory_limit_bytes: int = Field(ge=0, le=2**63 - 1)
+    build_duration_ms: int = Field(ge=0, le=2**63 - 1)
+
+
+class DeploymentMetric(BaseModel):
+    id: int
+    deployment_id: str
+    worker_id: str
+    cpu_percent: float
+    memory_used_bytes: int
+    memory_limit_bytes: int
+    build_duration_ms: int
+    sampled_at: datetime
+
+
 class WorkerLogRequest(BaseModel):
     worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
     level: str = Field(default="info", pattern=r"^(info|warning|error)$")
@@ -335,6 +354,55 @@ def claim_deployment(
     if record:
         database.record_audit_event("worker", payload.worker_id, "deployment.claimed", record["id"], datetime.now(timezone.utc).isoformat())
     return to_deployment(record) if record else None
+
+
+@app.post(
+    "/internal/v1/deployments/{deployment_id}/metrics",
+    response_model=DeploymentMetric,
+    status_code=status.HTTP_201_CREATED,
+)
+def append_deployment_metric(
+    deployment_id: str,
+    payload: WorkerMetricRequest,
+    x_worker_token: str | None = Header(default=None),
+) -> DeploymentMetric:
+    """Accept a resource snapshot only from the active lease-owning worker."""
+    verify_worker_token(x_worker_token)
+    record = database.insert_worker_metric(
+        deployment_id, payload.worker_id, payload.cpu_percent,
+        payload.memory_used_bytes, payload.memory_limit_bytes,
+        payload.build_duration_ms, datetime.now(timezone.utc).isoformat(),
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Deployment lease is missing, expired, or owned by another worker.",
+        )
+    return DeploymentMetric(**record)
+
+
+@app.get(
+    "/api/v1/deployments/{deployment_id}/metrics",
+    response_model=list[DeploymentMetric],
+)
+def get_deployment_metrics(
+    deployment_id: str,
+    after_id: int = 0,
+    limit: int = 200,
+    customer_id: str = Depends(get_customer_id),
+) -> list[DeploymentMetric]:
+    """Return paginated resource snapshots for the authenticated customer."""
+    if after_id < 0 or limit < 1 or limit > 200:
+        raise HTTPException(status_code=422, detail="Use after_id >= 0 and limit between 1 and 200.")
+    record = database.fetch_deployment(deployment_id)
+    if record is None or record.get("customer_id") != customer_id:
+        raise HTTPException(status_code=404, detail="Deployment not found.")
+    return [
+        DeploymentMetric(**row)
+        for row in database.fetch_customer_deployment_metrics(
+            deployment_id, customer_id, after_id, limit
+        )
+    ]
 
 
 @app.post(
