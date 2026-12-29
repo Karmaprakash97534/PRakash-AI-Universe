@@ -53,6 +53,8 @@ def init_db() -> None:
         if "max_attempts" not in columns:
             connection.execute("ALTER TABLE deployments ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3")
         connection.execute("""CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_type TEXT NOT NULL, actor_id TEXT, event_type TEXT NOT NULL, target_id TEXT, created_at TEXT NOT NULL)""")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_audit_events_created ON audit_events(created_at DESC)")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_deployments_customer_created ON deployments(customer_id, created_at DESC)")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_deployments_created_at "
@@ -256,3 +258,21 @@ def find_active_customer_by_key_hash(api_key_hash: str) -> Optional[Dict[str, An
             (api_key_hash,),
         ).fetchone()
     return dict(row) if row else None
+
+def record_audit_event(actor_type: str, actor_id: str | None, event_type: str, target_id: str | None, created_at: str) -> None:
+    """Record security-relevant metadata only; never pass plaintext credentials."""
+    with get_connection() as connection:
+        connection.execute(
+            "INSERT INTO audit_events (actor_type, actor_id, event_type, target_id, created_at) VALUES (?, ?, ?, ?, ?)",
+            (actor_type, actor_id, event_type, target_id, created_at),
+        )
+
+
+def fetch_audit_events(limit: int = 100) -> List[Dict[str, Any]]:
+    """Return newest audit metadata for internal diagnostics and tests."""
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT id, actor_type, actor_id, event_type, target_id, created_at FROM audit_events ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
