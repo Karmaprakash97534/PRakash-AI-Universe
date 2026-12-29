@@ -17,7 +17,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.6.0",
+    version="0.7.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -40,6 +40,32 @@ class DeploymentRequest(BaseModel):
         host = value.host or ""
         if value.scheme != "https" or host not in {"github.com", "www.github.com"}:
             raise ValueError("Only HTTPS GitHub repository URLs are accepted in this MVP.")
+        if value.username or value.password or value.port is not None:
+            raise ValueError("GitHub repository URLs must not include credentials or a custom port.")
+        if value.query is not None or value.fragment is not None:
+            raise ValueError("GitHub repository URLs must not include a query or fragment.")
+        parts = [part for part in (value.path or "").split("/") if part]
+        if len(parts) != 2 or any(part in {".", ".."} for part in parts):
+            raise ValueError("Use a repository URL in the form https://github.com/owner/repository.")
+        if parts[1].endswith(".git"):
+            parts[1] = parts[1][:-4]
+        if not parts[0] or not parts[1] or parts[1].endswith("."):
+            raise ValueError("A valid GitHub owner and repository name are required.")
+        return value
+
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, value: str) -> str:
+        if (
+            value != value.strip()
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            or any(char in value for char in {" ", "~", "^", ":", "?", "*", "[", "\\\\", "@{"})
+            or ".." in value
+            or "//" in value
+            or value.endswith(("/", "."))
+            or value.endswith(".lock")
+        ):
+            raise ValueError("Branch name contains unsupported Git ref characters.")
         return value
 
 
