@@ -157,7 +157,19 @@ def verify_worker_token(token: str | None) -> None:
 
 @app.get("/health")
 def health() -> dict:
+    """Liveness probe: the API process is responding."""
     return {"status": "ok", "service": "prakash-cloud-control-plane"}
+
+
+@app.get("/health/ready")
+def readiness() -> dict:
+    """Readiness probe: the API can reach its configured metadata database."""
+    if not database.check_database():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Metadata database is unavailable.",
+        )
+    return {"status": "ready", "database": "available"}
 
 
 @app.post("/internal/v1/customers", response_model=CustomerProvisionResponse, status_code=201)
