@@ -780,7 +780,7 @@ def test_customer_cannot_cancel_another_tenants_deployment():
     assert client.post(f"/api/v1/deployments/{created['id']}/cancel").status_code == 404
 
 
-def test_building_deployment_cannot_be_cancelled_by_customer(monkeypatch):
+def test_building_deployment_cancellation_is_acknowledged_by_lease_owner(monkeypatch):
     monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "cancel-worker-secret")
     created = create_deployment()
     claimed = client.post(
@@ -789,6 +789,41 @@ def test_building_deployment_cannot_be_cancelled_by_customer(monkeypatch):
         json={"worker_id": "cancel-worker", "lease_seconds": 120},
     )
     assert claimed.status_code == 200
-    response = client.post(f"/api/v1/deployments/{created['id']}/cancel")
-    assert response.status_code == 409
-    assert client.get(f"/api/v1/deployments/{created['id']}").json()["state"] == "building"
+    requested = client.post(f"/api/v1/deployments/{created['id']}/cancel")
+    assert requested.status_code == 200
+    assert requested.json()["state"] == "building"
+    status_response = client.get(
+        f"/internal/v1/deployments/{created['id']}/cancellation?worker_id=cancel-worker",
+        headers={"X-Worker-Token": "cancel-worker-secret"},
+    )
+    assert status_response.status_code == 200
+    assert status_response.json()["cancellation_requested"] is True
+    ack = client.post(
+        f"/internal/v1/deployments/{created['id']}/cancellation/ack",
+        headers={"X-Worker-Token": "cancel-worker-secret"},
+        json={"worker_id": "cancel-worker"},
+    )
+    assert ack.status_code == 200
+    assert ack.json()["state"] == "cancelled"
+
+
+def test_worker_cannot_poll_or_acknowledge_another_workers_cancellation(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "cancel-worker-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "cancel-worker-secret"},
+        json={"worker_id": "owner-worker", "lease_seconds": 120},
+    )
+    client.post(f"/api/v1/deployments/{created['id']}/cancel")
+    wrong_poll = client.get(
+        f"/internal/v1/deployments/{created['id']}/cancellation?worker_id=other-worker",
+        headers={"X-Worker-Token": "cancel-worker-secret"},
+    )
+    assert wrong_poll.status_code == 409
+    wrong_ack = client.post(
+        f"/internal/v1/deployments/{created['id']}/cancellation/ack",
+        headers={"X-Worker-Token": "cancel-worker-secret"},
+        json={"worker_id": "other-worker"},
+    )
+    assert wrong_ack.status_code == 409
