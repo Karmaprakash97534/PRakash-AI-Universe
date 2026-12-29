@@ -178,6 +178,18 @@ def provision_customer(
     )
 
 
+@app.post("/internal/v1/customers/{customer_id}/revoke")
+def revoke_customer_key(
+    customer_id: str,
+    x_admin_token: str | None = Header(default=None),
+) -> dict:
+    """Deactivate a customer's API key; admin credentials are required."""
+    verify_admin_token(x_admin_token)
+    if not database.deactivate_customer(customer_id):
+        raise HTTPException(status_code=404, detail="Active customer not found.")
+    return {"customer_id": customer_id, "active": False, "message": "Customer API key revoked."}
+
+
 @app.post(
     "/api/v1/deployments",
     response_model=Deployment,
