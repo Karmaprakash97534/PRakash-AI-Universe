@@ -24,6 +24,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS deployments (
                 id TEXT PRIMARY KEY,
+                customer_id TEXT,
                 project_name TEXT NOT NULL,
                 repository_url TEXT NOT NULL,
                 branch TEXT NOT NULL,
@@ -41,6 +42,8 @@ def init_db() -> None:
             row["name"]
             for row in connection.execute("PRAGMA table_info(deployments)").fetchall()
         }
+        if "customer_id" not in columns:
+            connection.execute("ALTER TABLE deployments ADD COLUMN customer_id TEXT")
         if "claimed_by" not in columns:
             connection.execute("ALTER TABLE deployments ADD COLUMN claimed_by TEXT")
         if "lease_expires_at" not in columns:
@@ -49,6 +52,8 @@ def init_db() -> None:
             connection.execute("ALTER TABLE deployments ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
         if "max_attempts" not in columns:
             connection.execute("ALTER TABLE deployments ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3")
+        connection.execute("""CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_deployments_customer_created ON deployments(customer_id, created_at DESC)")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_deployments_created_at "
             "ON deployments(created_at DESC)"
@@ -64,8 +69,8 @@ def insert_deployment(item: Dict[str, Any]) -> None:
         connection.execute(
             """
             INSERT INTO deployments
-            (id, project_name, repository_url, branch, state, created_at, message)
-            VALUES (:id, :project_name, :repository_url, :branch, :state, :created_at, :message)
+            (id, customer_id, project_name, repository_url, branch, state, created_at, message)
+            VALUES (:id, :customer_id, :project_name, :repository_url, :branch, :state, :created_at, :message)
             """,
             item,
         )
@@ -79,11 +84,15 @@ def fetch_deployment(deployment_id: str) -> Optional[Dict[str, Any]]:
     return dict(row) if row else None
 
 
-def fetch_deployments() -> List[Dict[str, Any]]:
+def fetch_deployments(customer_id: str | None = None) -> List[Dict[str, Any]]:
     with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM deployments ORDER BY created_at DESC"
-        ).fetchall()
+        if customer_id is None:
+            rows = connection.execute("SELECT * FROM deployments ORDER BY created_at DESC").fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM deployments WHERE customer_id = ? ORDER BY created_at DESC",
+                (customer_id,),
+            ).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -208,5 +217,22 @@ def update_deployment_state(
             return None
         row = connection.execute(
             "SELECT * FROM deployments WHERE id = ?", (deployment_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def create_customer(customer_id: str, name: str, api_key_hash: str, created_at: str) -> None:
+    with get_connection() as connection:
+        connection.execute(
+            "INSERT INTO customers (id, name, api_key_hash, created_at) VALUES (?, ?, ?, ?)",
+            (customer_id, name, api_key_hash, created_at),
+        )
+
+
+def find_active_customer_by_key_hash(api_key_hash: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as connection:
+        row = connection.execute(
+            "SELECT id, name FROM customers WHERE api_key_hash = ? AND active = 1",
+            (api_key_hash,),
         ).fetchone()
     return dict(row) if row else None
