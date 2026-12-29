@@ -11,6 +11,18 @@ client = TestClient(app)
 def isolated_database(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", str(tmp_path / "test.db"))
     database.init_db()
+    monkeypatch.delenv("PRAKASH_CLOUD_WORKER_TOKEN", raising=False)
+
+
+def create_deployment():
+    return client.post(
+        "/api/v1/deployments",
+        json={
+            "project_name": "demo-app",
+            "repository_url": "https://github.com/example/demo-app",
+            "branch": "main",
+        },
+    ).json()
 
 
 def test_health():
@@ -42,20 +54,11 @@ def test_create_list_and_get_deployment():
 
 
 def test_deployment_survives_database_reinitialization():
-    response = client.post(
-        "/api/v1/deployments",
-        json={
-            "project_name": "persist-app",
-            "repository_url": "https://github.com/example/persist-app",
-        },
-    )
-    deployment_id = response.json()["id"]
-
-    # Reopening/initializing the database must not erase existing records.
+    created = create_deployment()
     database.init_db()
-    detail = client.get(f"/api/v1/deployments/{deployment_id}")
+    detail = client.get(f"/api/v1/deployments/{created['id']}")
     assert detail.status_code == 200
-    assert detail.json()["project_name"] == "persist-app"
+    assert detail.json()["project_name"] == "demo-app"
 
 
 def test_reject_non_github_repository():
@@ -73,3 +76,46 @@ def test_reject_non_github_repository():
 def test_unknown_deployment_returns_404():
     response = client.get("/api/v1/deployments/not-a-real-id")
     assert response.status_code == 404
+
+
+def test_worker_state_update_requires_configuration():
+    created = create_deployment()
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        json={"state": "building", "message": "Worker picked up job"},
+    )
+    assert response.status_code == 503
+
+
+def test_worker_can_advance_state_with_token(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"state": "building", "message": "Worker picked up job"},
+    )
+    assert response.status_code == 200
+    assert response.json()["state"] == "building"
+
+
+def test_worker_cannot_skip_building_state(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"state": "live", "message": "Pretend deployment succeeded"},
+    )
+    assert response.status_code == 409
+
+
+def test_worker_rejects_invalid_token(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "wrong-token"},
+        json={"state": "building", "message": "Worker picked up job"},
+    )
+    assert response.status_code == 401
