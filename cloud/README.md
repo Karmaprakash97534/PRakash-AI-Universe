@@ -237,3 +237,10 @@ This module does not connect to Docker, start containers, enforce a wall-clock t
 The adapter is deliberately **offline and non-executing**: it has no Docker SDK/client, does not contact a daemon, does not create or start a container, and does not submit any API request. It also does not add a command or entrypoint. Do not treat generating this JSON as a running sandbox. The Docker daemon host, daemon socket, image provenance, and any later start operation remain outside this code and must be secured independently.
 
 Docker's create payload does not enforce the contract's wall-clock timeout or workspace disk quota here. Those require separate runtime enforcement before any customer workload is enabled. The read-only root filesystem and absence of mounts also mean this payload is not yet a functional build workspace. Execution remains disabled.
+
+
+## Workspace accounting and build deadline helpers (preflight only)
+
+`worker.build_supervision.inspect_workspace(path, max_bytes, max_files=10000)` counts regular files and bytes in an existing workspace, rejects symlinks/special entries, and fails when the configured budget is exceeded. `create_deadline(timeout_seconds)` creates a monotonic deadline (1–1,800 seconds), and `deadline_status(deadline)` reports remaining time and expiry.
+
+These are decision/accounting helpers only. They do not reserve disk space, impose a hard filesystem quota, launch a watchdog, or terminate a process/container. A production worker must enforce disk quotas and kill expired workloads at the isolated runtime boundary. Customer-code execution remains disabled.
