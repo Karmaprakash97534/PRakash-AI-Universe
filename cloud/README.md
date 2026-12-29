@@ -228,3 +228,12 @@ print(result)
 `worker.runtime_contract.create_runtime_spec(plan, image_digest)` creates a Docker-neutral specification for a future isolated build adapter. It requires an immutable lowercase SHA-256 image reference and bounded CPU, memory, process, timeout, and workspace limits. The specification disables networking, privileged mode, host mounts and Docker socket access; drops all Linux capabilities; requires a non-root user, read-only root filesystem, and no-new-privileges. `validate_runtime_spec(spec)` rejects changes that violate these mandatory invariants.
 
 This module does not connect to Docker, start containers, enforce a wall-clock timeout, create a writable workspace mount, or prove host isolation. A production runner must enforce the contract at the actual runtime boundary on dedicated ephemeral build hosts, and must separately manage cleanup, image provenance, dependency access, secrets, and egress controls. Execution remains disabled.
+
+
+## Docker create-payload adapter (not a runner)
+
+`worker.runtime_adapter.build_docker_create_payload(spec)` first validates the runtime contract, then returns a restrictive Docker Engine create-container request body. It maps the immutable image, non-root user, disabled network, read-only root filesystem, dropped capabilities, no-new-privileges option, CPU/memory/PID limits, and empty host mounts/port bindings.
+
+The adapter is deliberately **offline and non-executing**: it has no Docker SDK/client, does not contact a daemon, does not create or start a container, and does not submit any API request. It also does not add a command or entrypoint. Do not treat generating this JSON as a running sandbox. The Docker daemon host, daemon socket, image provenance, and any later start operation remain outside this code and must be secured independently.
+
+Docker's create payload does not enforce the contract's wall-clock timeout or workspace disk quota here. Those require separate runtime enforcement before any customer workload is enabled. The read-only root filesystem and absence of mounts also mean this payload is not yet a functional build workspace. Execution remains disabled.
