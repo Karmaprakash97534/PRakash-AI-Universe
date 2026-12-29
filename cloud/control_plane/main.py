@@ -72,7 +72,7 @@ class DeploymentRequest(BaseModel):
         if (
             value != value.strip()
             or any(ord(char) < 32 or ord(char) == 127 for char in value)
-            or any(char in value for char in {" ", "~", "^", ":", "?", "*", "[", "\\\\", "@{"})
+            or any(char in value for char in {" ", "~", "^", ":", "?", "*", "[", "\\", "@{"})
             or ".." in value
             or "//" in value
             or value.endswith(("/", "."))
