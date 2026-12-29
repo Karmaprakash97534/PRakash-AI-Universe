@@ -5,6 +5,13 @@ import re
 from typing import Any
 
 _DIGEST_IMAGE = re.compile(r"^[A-Za-z0-9._/:+-]+@sha256:[0-9a-f]{64}$")
+_NON_ROOT_USER = re.compile(r"^[1-9][0-9]*:[0-9]+$")
+
+_MAX_NANO_CPUS = 4_000_000_000
+_MAX_MEMORY_BYTES = 8192 * 1024 * 1024
+_MAX_PIDS = 1024
+_MAX_TIMEOUT_SECONDS = 1800
+_MAX_WORKSPACE_BYTES = 8192 * 1024 * 1024
 
 
 def create_runtime_spec(plan: dict[str, Any], image_digest: str) -> dict[str, Any]:
@@ -69,20 +76,29 @@ def validate_runtime_spec(spec: dict[str, Any]) -> None:
         raise ValueError("Privileged containers are forbidden.")
     if spec.get("read_only_root_filesystem") is not True:
         raise ValueError("Read-only root filesystem is required.")
-    if spec.get("user") in (None, "", "0", "0:0", "root"):
-        raise ValueError("A non-root runtime user is required.")
+    user = spec.get("user")
+    if not isinstance(user, str) or not _NON_ROOT_USER.fullmatch(user):
+        raise ValueError("A numeric non-root UID:GID runtime user is required.")
     if spec.get("cap_drop") != ["ALL"]:
         raise ValueError("All Linux capabilities must be dropped.")
-    if "no-new-privileges:true" not in spec.get("security_options", []):
-        raise ValueError("No-new-privileges must be enabled.")
+    if spec.get("security_options") != ["no-new-privileges:true"]:
+        raise ValueError("Only the required no-new-privileges security option is allowed.")
     if spec.get("mounts") != [] or spec.get("docker_socket_mount") is not False:
         raise ValueError("Host and Docker socket mounts are forbidden.")
     if spec.get("execution_enabled") is not False:
         raise ValueError("This contract cannot enable execution.")
+
     limits = spec.get("limits")
-    required = ("nano_cpus", "memory_bytes", "pids_limit", "timeout_seconds", "workspace_bytes")
-    if not isinstance(limits, dict) or any(
-        not isinstance(limits.get(key), int) or isinstance(limits.get(key), bool) or limits[key] <= 0
-        for key in required
-    ):
-        raise ValueError("All runtime resource limits must be positive integers.")
+    if not isinstance(limits, dict):
+        raise ValueError("Runtime limits must be an object.")
+    bounds = (
+        ("nano_cpus", _MAX_NANO_CPUS),
+        ("memory_bytes", _MAX_MEMORY_BYTES),
+        ("pids_limit", _MAX_PIDS),
+        ("timeout_seconds", _MAX_TIMEOUT_SECONDS),
+        ("workspace_bytes", _MAX_WORKSPACE_BYTES),
+    )
+    for key, maximum in bounds:
+        value = limits.get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= maximum:
+            raise ValueError(f"Runtime {key} must be a positive integer within the permitted maximum.")
