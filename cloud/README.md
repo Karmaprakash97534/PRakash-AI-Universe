@@ -11,7 +11,8 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 - Renew a non-expired lease through a worker heartbeat endpoint.
 - Requeue expired worker claims when the next worker requests a deployment, with a three-attempt cap and terminal failure after the cap.
 - Enforce basic state transitions: queued -> building -> live/failed.
-- Run API tests through GitHub Actions.
+- Include a separate metadata-only worker CLI scaffold and worker-client tests.
+- Run API and worker-client tests through GitHub Actions.
 
 ## Run locally
 ```bash
@@ -24,6 +25,17 @@ uvicorn control_plane.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs.
+
+## Metadata-only worker scaffold
+With the API running and `PRAKASH_CLOUD_WORKER_TOKEN` configured to the same secret in both processes:
+```bash
+# In a second terminal, from cloud/
+export PRAKASH_CLOUD_CONTROL_PLANE_URL=http://127.0.0.1:8000
+export PRAKASH_CLOUD_WORKER_TOKEN='your-local-secret'
+export PRAKASH_CLOUD_WORKER_ID='worker-dev-1'
+PYTHONPATH=. python -m worker.agent --once
+```
+The command claims at most one queue record and prints limited deployment metadata. It deliberately does not clone the repository, invoke a shell, build an image, or run a container. Because it cannot execute a build, the lease is allowed to expire and the bounded retry policy eventually marks repeated abandoned claims failed. Use this only to exercise the worker-control protocol, not as a production worker.
 
 ## Configuration
 Copy `.env.example` to your local environment configuration and set values through your shell or deployment secret manager. The application does not automatically load a .env file.
@@ -44,12 +56,12 @@ The internal endpoints only claim deployment metadata and record state transitio
 
 ## Security and production limitations
 - There is no customer authentication or per-user authorization yet.
-- There is no build executor yet. The claim endpoint is a minimal SQLite-backed queue primitive, not a running worker service.
+- The worker CLI is metadata-only protocol scaffolding, not a build executor. It must not be used as a production queue consumer; it intentionally performs no customer-code execution.
 - Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, or full dead-letter queue.
 - Each deployment permits three worker claims by default; an expired third claim is marked failed rather than requeued. This is a bounded retry safeguard, not a full dead-letter queue.
 - Worker state completion is bound to the claimed worker ID and a non-expired lease, with the final database update guarded by those conditions.
 - The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
-- The API does not clone repositories, build images, or run customer applications.
+- The API and metadata-only worker do not clone repositories, build images, or run customer applications.
 - Never execute untrusted customer code on the control-plane host.
 - Before enabling builds, implement isolated ephemeral workers, CPU/RAM/time limits, network egress controls, image scanning, secret management, audit logs, and abuse controls.
 - For multi-instance production use, migrate from SQLite to PostgreSQL and add migrations, backups, and operational monitoring.
