@@ -38,15 +38,16 @@ Copy `.env.example` to your local environment configuration and set values throu
 - `GET /api/v1/deployments/{deployment_id}`
 - `POST /internal/v1/worker/claim` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Returns one claimed deployment or `null` when the queue is empty.
 - `POST /internal/v1/deployments/{deployment_id}/heartbeat` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Only the current worker can renew a non-expired lease.
-- `PATCH /internal/v1/deployments/{deployment_id}/state` (requires `X-Worker-Token`)
+- `PATCH /internal/v1/deployments/{deployment_id}/state` with `worker_id`, `state`, and `message` (requires `X-Worker-Token`; only the current lease owner can finish a building deployment)
 
-The internal endpoints only claim deployment metadata and record state transitions. A claim atomically changes `queued` to `building` and stores the worker ID and lease expiry. When a worker claims a job, it should send periodic heartbeats before its lease expires. An expired claim is returned to `queued` when the next worker calls the claim endpoint, then it can be claimed again. Terminal `live` and `failed` transitions clear the worker lease. The worker does not clone repositories, build images, or run containers. These endpoints should not be exposed to the public internet.
+The internal endpoints only claim deployment metadata and record state transitions. A claim atomically changes `queued` to `building` and stores the worker ID and lease expiry. When a worker claims a job, it should send periodic heartbeats before its lease expires. An expired claim is returned to `queued` when the next worker calls the claim endpoint, then it can be claimed again. Only the current worker that owns a non-expired lease can mark a building deployment `live` or `failed`; state updates cannot bypass the claim endpoint. Terminal transitions clear the worker lease. The worker does not clone repositories, build images, or run containers. These endpoints should not be exposed to the public internet.
 
 ## Security and production limitations
 - There is no customer authentication or per-user authorization yet.
 - There is no build executor yet. The claim endpoint is a minimal SQLite-backed queue primitive, not a running worker service.
 - Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, retry limit, or dead-letter queue.
 - Each deployment permits three worker claims by default; an expired third claim is marked failed rather than requeued. This is a bounded retry safeguard, not a full dead-letter queue.
+- Worker state completion is bound to the claimed worker ID and a non-expired lease, with the final database update guarded by those conditions.
 - The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
 - The API does not clone repositories, build images, or run customer applications.
 - Never execute untrusted customer code on the control-plane host.
