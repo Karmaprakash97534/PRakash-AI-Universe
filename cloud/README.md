@@ -206,3 +206,19 @@ The internal endpoints only claim deployment metadata and record state transitio
 - Operators can inspect GET /internal/v1/workers using the same token.
 - A worker is reported offline when its last heartbeat is older than 90 seconds; status is derived at read time.
 - Worker IDs and reported version are stored in SQLite. This is a liveness registry only: it does not start worker processes, send alerts, or prove that a worker can build containers. A real worker agent must call the heartbeat endpoint periodically.
+
+## End-to-end source preflight (non-executing)
+
+`worker.build_context.prepare_build_context(repository_url, branch, deployment_id, workspace)` connects branch-to-commit resolution, immutable ZIP download, bounded safe extraction, source-tree validation, manifest detection, and build-policy planning. It requires an existing dedicated workspace and creates a temporary job directory that is removed after preflight. GitHub ZIPs must contain exactly one top-level project directory. Returned metadata includes the pinned commit SHA, source counts, detected profile, and declarative build plan.
+
+This is still **not a build executor**. It does not run package managers, shell commands, Docker, or customer code; it does not create an image or a live URL. Use a separately isolated ephemeral worker with enforced resource and network controls before implementing execution.
+
+Example:
+```python
+from worker.build_context import prepare_build_context
+
+result = prepare_build_context(
+    "https://github.com/example/project", "main", "deployment-123", "/srv/preflight-workspace"
+)
+print(result)
+```
