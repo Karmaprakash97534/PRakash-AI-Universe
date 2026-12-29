@@ -135,6 +135,8 @@ def test_worker_claims_oldest_queued_deployment(monkeypatch):
     assert claimed["state"] == "building"
     assert claimed["claimed_by"] == "worker-a"
     assert claimed["lease_expires_at"] is not None
+    assert claimed["attempt_count"] == 1
+    assert claimed["max_attempts"] == 3
 
 
 def test_worker_claim_returns_null_when_queue_is_empty(monkeypatch):
@@ -242,3 +244,52 @@ def test_terminal_state_clears_worker_lease(monkeypatch):
     assert response.status_code == 200
     assert response.json()["claimed_by"] is None
     assert response.json()["lease_expires_at"] is None
+
+
+def test_expired_claim_fails_after_maximum_attempts(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    first = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 60},
+    )
+    assert first.json()["attempt_count"] == 1
+    with database.get_connection() as connection:
+        connection.execute(
+            "UPDATE deployments SET attempt_count = 3, lease_expires_at = ? WHERE id = ?",
+            ("2000-01-01T00:00:00+00:00", created["id"]),
+        )
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-b", "lease_seconds": 90},
+    )
+    assert response.status_code == 200
+    assert response.json() is None
+    detail = client.get(f"/api/v1/deployments/{created['id']}").json()
+    assert detail["state"] == "failed"
+    assert detail["claimed_by"] is None
+    assert detail["lease_expires_at"] is None
+
+
+def test_expired_claim_below_limit_is_requeued(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 60},
+    )
+    with database.get_connection() as connection:
+        connection.execute(
+            "UPDATE deployments SET lease_expires_at = ? WHERE id = ?",
+            ("2000-01-01T00:00:00+00:00", created["id"]),
+        )
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-b", "lease_seconds": 90},
+    )
+    assert response.json()["attempt_count"] == 2
+    assert response.json()["claimed_by"] == "worker-b"
