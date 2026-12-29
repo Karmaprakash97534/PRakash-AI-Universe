@@ -77,6 +77,27 @@ def insert_deployment(item: Dict[str, Any]) -> None:
             item,
         )
 
+def insert_deployment_with_active_limit(item: Dict[str, Any], max_active: int) -> bool:
+    """Atomically enforce a per-customer queued/building deployment limit."""
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT COUNT(*) AS active_count FROM deployments WHERE customer_id = ? AND state IN ('queued', 'building')",
+            (item["customer_id"],),
+        ).fetchone()
+        if row["active_count"] >= max_active:
+            return False
+        connection.execute(
+            """
+            INSERT INTO deployments
+            (id, customer_id, project_name, repository_url, branch, state, created_at, message)
+            VALUES (:id, :customer_id, :project_name, :repository_url, :branch, :state, :created_at, :message)
+            """,
+            item,
+        )
+    return True
+
+
 
 def fetch_deployment(deployment_id: str) -> Optional[Dict[str, Any]]:
     with get_connection() as connection:
