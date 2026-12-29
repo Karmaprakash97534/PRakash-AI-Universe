@@ -178,6 +178,10 @@ class WorkerNodeStatus(BaseModel):
     created_at: datetime
 
 
+class WorkerCancellationRequest(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
+
+
 class WorkerHeartbeatRequest(BaseModel):
     worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
     lease_seconds: int = Field(default=300, ge=30, le=900)
@@ -349,24 +353,15 @@ def cancel_deployment(
     deployment_id: str,
     customer_id: str = Depends(get_customer_id),
 ) -> Deployment:
-    """Cancel a queued deployment owned by the authenticated customer.
-
-    Building deployments cannot be force-stopped until an isolated worker
-    cancellation/termination protocol is available.
-    """
-    current = database.fetch_deployment(deployment_id)
-    if current is None or current.get("customer_id") != customer_id:
-        raise HTTPException(status_code=404, detail="Deployment not found.")
-    updated = database.cancel_queued_deployment(deployment_id, customer_id)
+    """Cancel queued jobs or request cooperative cancellation from the active worker."""
+    updated = database.request_deployment_cancellation(deployment_id, customer_id)
     if updated is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only queued deployments can be cancelled; building or terminal deployments cannot be stopped through this MVP API.",
-        )
-    database.record_audit_event(
-        "customer", customer_id, "deployment.cancelled",
-        deployment_id, datetime.now(timezone.utc).isoformat(),
-    )
+        current = database.fetch_deployment(deployment_id)
+        if current is None or current.get("customer_id") != customer_id:
+            raise HTTPException(status_code=404, detail="Deployment not found.")
+        raise HTTPException(status_code=409, detail="Deployment is already terminal or cannot be cancelled.")
+    event = "deployment.cancelled" if updated["state"] == "cancelled" else "deployment.cancellation_requested"
+    database.record_audit_event("customer", customer_id, event, deployment_id, datetime.now(timezone.utc).isoformat())
     return to_deployment(updated)
 
 
@@ -397,6 +392,25 @@ def claim_deployment(
 
 
 @app.post(
+@app.get("/internal/v1/deployments/{deployment_id}/cancellation")
+def get_worker_cancellation_status(deployment_id: str, worker_id: str, x_worker_token: str | None = Header(default=None)) -> dict:
+    verify_worker_token(x_worker_token)
+    requested = database.worker_cancellation_status(deployment_id, worker_id)
+    if requested is None:
+        raise HTTPException(status_code=409, detail="Active worker lease not found.")
+    return {"deployment_id": deployment_id, "cancellation_requested": requested}
+
+
+@app.post("/internal/v1/deployments/{deployment_id}/cancellation/ack", response_model=Deployment)
+def acknowledge_worker_cancellation(deployment_id: str, payload: WorkerCancellationRequest, x_worker_token: str | None = Header(default=None)) -> Deployment:
+    verify_worker_token(x_worker_token)
+    updated = database.acknowledge_deployment_cancellation(deployment_id, payload.worker_id)
+    if updated is None:
+        raise HTTPException(status_code=409, detail="Cancellation was not requested or worker lease is no longer valid.")
+    database.record_audit_event("worker", payload.worker_id, "deployment.cancellation_acknowledged", deployment_id, datetime.now(timezone.utc).isoformat())
+    return to_deployment(updated)
+
+
     "/internal/v1/deployments/{deployment_id}/metrics",
     response_model=DeploymentMetric,
     status_code=status.HTTP_201_CREATED,
