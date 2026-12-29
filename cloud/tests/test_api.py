@@ -599,3 +599,65 @@ def test_invalid_request_id_is_replaced_with_safe_value():
     assert response.status_code == 200
     assert 1 <= len(request_id) <= 64
     assert all(char.isalnum() or char in "._-" for char in request_id)
+
+
+def test_worker_log_is_stored_and_customer_can_read_it(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "logs-worker-secret")
+    created = create_deployment()
+    claimed = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "logs-worker-secret"},
+        json={"worker_id": "logs-worker", "lease_seconds": 120},
+    )
+    assert claimed.status_code == 200
+    posted = client.post(
+        f"/internal/v1/deployments/{created['id']}/logs",
+        headers={"X-Worker-Token": "logs-worker-secret"},
+        json={"worker_id": "logs-worker", "level": "info", "message": "Build step started"},
+    )
+    assert posted.status_code == 201
+    fetched = client.get(f"/api/v1/deployments/{created['id']}/logs")
+    assert fetched.status_code == 200
+    assert fetched.json()[0]["message"] == "Build step started"
+
+
+def test_worker_cannot_append_log_without_own_active_lease(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "logs-worker-secret")
+    created = create_deployment()
+    response = client.post(
+        f"/internal/v1/deployments/{created['id']}/logs",
+        headers={"X-Worker-Token": "logs-worker-secret"},
+        json={"worker_id": "other-worker", "message": "forged log"},
+    )
+    assert response.status_code == 409
+
+
+def test_customer_cannot_read_another_tenants_deployment_logs():
+    created = create_deployment()
+    app.dependency_overrides[get_customer_id] = lambda: "different-customer"
+    response = client.get(f"/api/v1/deployments/{created['id']}/logs")
+    assert response.status_code == 404
+
+
+def test_deployment_log_validation_and_pagination(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "logs-worker-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "logs-worker-secret"},
+        json={"worker_id": "logs-worker"},
+    )
+    for message in ("first", "second"):
+        response = client.post(
+            f"/internal/v1/deployments/{created['id']}/logs",
+            headers={"X-Worker-Token": "logs-worker-secret"},
+            json={"worker_id": "logs-worker", "message": message},
+        )
+        assert response.status_code == 201
+    page = client.get(f"/api/v1/deployments/{created['id']}/logs?limit=1")
+    assert [item["message"] for item in page.json()] == ["first"]
+    next_page = client.get(
+        f"/api/v1/deployments/{created['id']}/logs?after_id={page.json()[0]['id']}"
+    )
+    assert [item["message"] for item in next_page.json()] == ["second"]
+    assert client.get(f"/api/v1/deployments/{created['id']}/logs?limit=201").status_code == 422
