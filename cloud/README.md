@@ -89,6 +89,26 @@ profile = detect_project("/path/to/checked-out-project")
 print(profile)
 ```
 
+## Pinned GitHub source acquisition (preflight only)
+
+The worker package includes `worker.source_acquisition`:
+- `parse_github_repository(url)` accepts only HTTPS `github.com/owner/repository` URLs without credentials, ports, query strings, or fragments.
+- `resolve_commit_sha(url, branch)` asks the GitHub REST API to resolve a branch to a full 40-character commit SHA.
+- `download_commit_archive(url, sha, destination)` downloads the archive from the fixed `codeload.github.com` host using that immutable SHA. It defaults to a 100 MiB download limit and requires a destination file that does not already exist.
+
+The functions use Python's standard library and have injectable HTTP openers for deterministic tests. They do not accept arbitrary download hosts, execute repository code, or extract the archive. The downloader is intended for a separately isolated worker; it currently has no GitHub OAuth/private-repository support, webhook verification, rate-limit coordination, or production network/redirect policy. Treat repository contents as untrusted even after the commit is pinned. Use a controlled egress policy and verify the archive before extraction.
+
+Example:
+```python
+from worker.source_acquisition import resolve_commit_sha, download_commit_archive
+from worker.archive_context import extract_source_zip
+
+repo = "https://github.com/example/project"
+sha = resolve_commit_sha(repo, "main")
+download_commit_archive(repo, sha, "/tmp/project.zip")
+extract_source_zip("/tmp/project.zip", "/tmp/project-source")
+```
+
 ## Safe ZIP source extraction (preflight only)
 
 The worker package includes `worker.archive_context.extract_source_zip(archive, destination)` to extract a ZIP into a new destination directory. It rejects absolute/traversal/drive-qualified paths, backslashes, symlink and special-file entries, encrypted members, invalid ZIPs, and excessive file counts, expanded sizes, individual file sizes, or compression ratios. Defaults are 10,000 files, 100 MiB total expanded data, 25 MiB per file, and a 200:1 compression ratio. The destination must not already exist; partial output is removed if extraction fails.
