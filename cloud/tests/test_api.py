@@ -325,3 +325,48 @@ def test_worker_cannot_mark_queued_deployment_as_building(monkeypatch):
         json={"worker_id": "worker-a", "state": "building", "message": "Bypass claim"},
     )
     assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "repository_url",
+    [
+        "http://github.com/example/demo-app",
+        "https://user:password@github.com/example/demo-app",
+        "https://github.com:8443/example/demo-app",
+        "https://github.com/example/demo-app?download=1",
+        "https://github.com/example/demo-app#readme",
+        "https://github.com/example/demo-app/tree/main",
+        "https://github.com/",
+    ],
+)
+def test_rejects_unsafe_or_non_repository_github_urls(repository_url):
+    response = client.post(
+        "/api/v1/deployments",
+        json={"project_name": "demo-app", "repository_url": repository_url, "branch": "main"},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("branch", [" bad", "bad ", "feature//oops", "feature..oops", "bad\\nbranch", "release.lock"])
+def test_rejects_invalid_git_branch_names(branch):
+    response = client.post(
+        "/api/v1/deployments",
+        json={
+            "project_name": "demo-app",
+            "repository_url": "https://github.com/example/demo-app",
+            "branch": branch,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_accepts_github_git_suffix():
+    response = client.post(
+        "/api/v1/deployments",
+        json={
+            "project_name": "demo-app",
+            "repository_url": "https://github.com/example/demo-app.git",
+            "branch": "feature/cloud-mvp",
+        },
+    )
+    assert response.status_code == 202
