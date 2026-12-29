@@ -578,3 +578,24 @@ def test_readiness_returns_503_when_database_is_unavailable(monkeypatch):
     response = client.get("/health/ready")
     assert response.status_code == 503
     assert response.json()["detail"] == "Metadata database is unavailable."
+
+
+def test_request_id_is_returned_and_logged(caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="prakash_cloud.requests"):
+        response = client.get("/health", headers={"X-Request-ID": "client-trace_123"})
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "client-trace_123"
+    assert "request_completed" in caplog.text
+    assert "request_id=client-trace_123" in caplog.text
+    assert "status_code=200" in caplog.text
+
+
+def test_invalid_request_id_is_replaced_with_safe_value():
+    response = client.get("/health", headers={"X-Request-ID": "bad id\nforged"})
+    request_id = response.headers["X-Request-ID"]
+    assert response.status_code == 200
+    assert 1 <= len(request_id) <= 64
+    assert all(char.isalnum() or char in "._-" for char in request_id)
