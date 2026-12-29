@@ -67,7 +67,8 @@ Copy `.env.example` to your local environment configuration and set values throu
 Security audit events cover customer provisioning, API-key revocation, key rotation, deployment creation, worker claims, and terminal deployment outcomes. They are stored locally in SQLite for internal diagnostics; no public audit API or retention/archival policy is provided yet.
 
 ## API
-- `GET /health`
+- `GET /health` (liveness probe: API process responds).
+- `GET /health/ready` (readiness probe: returns 200 only when the configured SQLite metadata database accepts a query; otherwise 503).
 - `POST /internal/v1/customers` with `X-Admin-Token` (operator-only; returns a one-time API key).
 - `POST /internal/v1/customers/{customer_id}/revoke` with `X-Admin-Token` (operator-only; deactivates the customer's API key).
 - `POST /internal/v1/customers/{customer_id}/rotate` with `X-Admin-Token` (operator-only; returns a new one-time API key and invalidates the previous key).
