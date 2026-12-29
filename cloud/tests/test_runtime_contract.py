@@ -42,16 +42,41 @@ def test_rejects_mutable_or_invalid_image_reference(bad_digest):
         ("privileged", True),
         ("read_only_root_filesystem", False),
         ("user", "0:0"),
+        ("user", "0:10001"),
+        ("user", "root:root"),
+        ("user", "10001"),
         ("cap_drop", []),
         ("mounts", ["/:/host"]),
         ("docker_socket_mount", True),
         ("execution_enabled", True),
+        ("security_options", ["no-new-privileges:true", "apparmor=unconfined"]),
+        ("security_options", "no-new-privileges:true"),
     ],
 )
 def test_rejects_unsafe_runtime_override(key, value):
     spec = create_runtime_spec(sample_plan(), DIGEST)
     unsafe = copy.deepcopy(spec)
     unsafe[key] = value
+    with pytest.raises(ValueError):
+        validate_runtime_spec(unsafe)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("nano_cpus", 4_000_000_001),
+        ("nano_cpus", 0),
+        ("memory_bytes", 8192 * 1024 * 1024 + 1),
+        ("pids_limit", 1025),
+        ("timeout_seconds", 1801),
+        ("workspace_bytes", 8192 * 1024 * 1024 + 1),
+        ("memory_bytes", True),
+    ],
+)
+def test_validator_rejects_mutated_or_excessive_runtime_limits(key, value):
+    spec = create_runtime_spec(sample_plan(), DIGEST)
+    unsafe = copy.deepcopy(spec)
+    unsafe["limits"][key] = value
     with pytest.raises(ValueError):
         validate_runtime_spec(unsafe)
 
