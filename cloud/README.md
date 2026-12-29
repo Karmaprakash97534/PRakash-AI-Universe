@@ -89,6 +89,20 @@ profile = detect_project("/path/to/checked-out-project")
 print(profile)
 ```
 
+## Safe ZIP source extraction (preflight only)
+
+The worker package includes `worker.archive_context.extract_source_zip(archive, destination)` to extract a ZIP into a new destination directory. It rejects absolute/traversal/drive-qualified paths, backslashes, symlink and special-file entries, encrypted members, invalid ZIPs, and excessive file counts, expanded sizes, individual file sizes, or compression ratios. Defaults are 10,000 files, 100 MiB total expanded data, 25 MiB per file, and a 200:1 compression ratio. The destination must not already exist; partial output is removed if extraction fails.
+
+This is a ZIP-only source preparation primitive. It does not download from GitHub, verify a commit or branch, scan for malware, or execute customer code. The future acquisition layer must independently verify repository identity and immutable commit SHA, and must run extraction on an isolated worker with filesystem and disk quotas. ZIP extraction must not be treated as a security sandbox.
+
+Example:
+```python
+from worker.archive_context import extract_source_zip
+
+metadata = extract_source_zip("/tmp/repository.zip", "/tmp/build-context")
+print(metadata)
+```
+
 ## Source tree validation (preflight only)
 
 The worker package includes `worker.safe_context.validate_source_tree(path)` for validating an already-extracted source directory before a future isolated build step. It counts regular files and expanded bytes, defaults to a maximum of 10,000 files and 100 MiB, and rejects symlinks and special filesystem entries. Limits can be lowered or raised by the caller using positive integer values.
