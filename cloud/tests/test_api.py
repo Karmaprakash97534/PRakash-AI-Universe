@@ -457,3 +457,53 @@ def test_customer_key_revocation_requires_admin_token(monkeypatch):
     monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
     response = client.post("/internal/v1/customers/not-a-customer/revoke")
     assert response.status_code == 401
+
+
+def test_admin_can_rotate_customer_api_key(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    app.dependency_overrides.pop(get_customer_id, None)
+    customer = client.post(
+        "/internal/v1/customers",
+        headers={"X-Admin-Token": "admin-test-token"},
+        json={"name": "Rotation Tenant"},
+    ).json()
+    old_headers = {"Authorization": "Bearer " + customer["api_key"]}
+    assert client.get("/api/v1/deployments", headers=old_headers).status_code == 200
+
+    rotated = client.post(
+        f"/internal/v1/customers/{customer['customer_id']}/rotate",
+        headers={"X-Admin-Token": "admin-test-token"},
+    )
+    assert rotated.status_code == 200
+    new_key = rotated.json()["api_key"]
+    assert new_key.startswith("pk_live_")
+    assert new_key != customer["api_key"]
+
+    assert client.get("/api/v1/deployments", headers=old_headers).status_code == 401
+    new_headers = {"Authorization": "Bearer " + new_key}
+    assert client.get("/api/v1/deployments", headers=new_headers).status_code == 200
+
+
+def test_customer_key_rotation_requires_admin_token(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    response = client.post("/internal/v1/customers/not-a-customer/rotate")
+    assert response.status_code == 401
+
+
+def test_customer_key_rotation_rejects_revoked_customer(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    app.dependency_overrides.pop(get_customer_id, None)
+    customer = client.post(
+        "/internal/v1/customers",
+        headers={"X-Admin-Token": "admin-test-token"},
+        json={"name": "Revoked Rotation Tenant"},
+    ).json()
+    client.post(
+        f"/internal/v1/customers/{customer['customer_id']}/revoke",
+        headers={"X-Admin-Token": "admin-test-token"},
+    )
+    response = client.post(
+        f"/internal/v1/customers/{customer['customer_id']}/rotate",
+        headers={"X-Admin-Token": "admin-test-token"},
+    )
+    assert response.status_code == 404
