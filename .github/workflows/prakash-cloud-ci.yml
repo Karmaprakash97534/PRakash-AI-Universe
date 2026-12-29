@@ -9,17 +9,25 @@ on:
       - "cloud/**"
       - ".github/workflows/prakash-cloud-ci.yml"
   pull_request:
+    branches:
+      - main
     paths:
       - "cloud/**"
       - ".github/workflows/prakash-cloud-ci.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: prakash-cloud-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test-control-plane:
     name: Test control plane
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
