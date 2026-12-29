@@ -89,6 +89,20 @@ profile = detect_project("/path/to/checked-out-project")
 print(profile)
 ```
 
+## Source tree validation (preflight only)
+
+The worker package includes `worker.safe_context.validate_source_tree(path)` for validating an already-extracted source directory before a future isolated build step. It counts regular files and expanded bytes, defaults to a maximum of 10,000 files and 100 MiB, and rejects symlinks and special filesystem entries. Limits can be lowered or raised by the caller using positive integer values.
+
+This is not an archive extractor, GitHub downloader, malware scanner, or sandbox. The caller must still obtain and extract source safely; archive path traversal must be blocked during extraction. Validation does not read file contents or execute customer code, and it does not guarantee that source is trustworthy.
+
+Example:
+```python
+from worker.safe_context import validate_source_tree
+
+metadata = validate_source_tree("/path/to/already-extracted-source")
+print(metadata)
+```
+
 ## Worker liveness agent
 The worker CLI can now run in heartbeat-only mode to keep its process status fresh without claiming deployment jobs. The control plane marks a worker offline when its last heartbeat is older than 90 seconds. Run it from `cloud/` with `PYTHONPATH=.` and the worker token configured:
 ```bash
