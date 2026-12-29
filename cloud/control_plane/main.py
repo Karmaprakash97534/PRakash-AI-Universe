@@ -467,6 +467,40 @@ def get_deployment_logs(
 
 
 @app.post(
+    "/internal/v1/workers/heartbeat",
+    response_model=WorkerNodeStatus,
+)
+def worker_node_heartbeat(
+    payload: WorkerNodeHeartbeatRequest,
+    x_worker_token: str | None = Header(default=None),
+) -> WorkerNodeStatus:
+    """Register or refresh worker process liveness."""
+    verify_worker_token(x_worker_token)
+    now = datetime.now(timezone.utc)
+    return WorkerNodeStatus(**database.record_worker_heartbeat(
+        payload.worker_id, payload.version, now.isoformat()
+    ))
+
+
+@app.get(
+    "/internal/v1/workers",
+    response_model=list[WorkerNodeStatus],
+)
+def list_worker_nodes(
+    x_worker_token: str | None = Header(default=None),
+) -> list[WorkerNodeStatus]:
+    """List worker liveness; workers stale for 90 seconds are offline."""
+    verify_worker_token(x_worker_token)
+    stale_before = datetime.fromtimestamp(
+        datetime.now(timezone.utc).timestamp() - 90, timezone.utc
+    ).isoformat()
+    return [
+        WorkerNodeStatus(**row)
+        for row in database.fetch_worker_statuses(stale_before)
+    ]
+
+
+@app.post(
     "/internal/v1/deployments/{deployment_id}/heartbeat",
     response_model=Deployment,
 )
