@@ -45,7 +45,7 @@ The internal endpoints only claim deployment metadata and record state transitio
 ## Security and production limitations
 - There is no customer authentication or per-user authorization yet.
 - There is no build executor yet. The claim endpoint is a minimal SQLite-backed queue primitive, not a running worker service.
-- Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, retry limit, or dead-letter queue.
+- Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, or full dead-letter queue.
 - Each deployment permits three worker claims by default; an expired third claim is marked failed rather than requeued. This is a bounded retry safeguard, not a full dead-letter queue.
 - Worker state completion is bound to the claimed worker ID and a non-expired lease, with the final database update guarded by those conditions.
 - The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
