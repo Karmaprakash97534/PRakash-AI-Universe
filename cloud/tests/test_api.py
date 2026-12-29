@@ -507,3 +507,61 @@ def test_customer_key_rotation_rejects_revoked_customer(monkeypatch):
         headers={"X-Admin-Token": "admin-test-token"},
     )
     assert response.status_code == 404
+
+def test_customer_active_deployment_quota_blocks_fourth_request(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_MAX_ACTIVE_DEPLOYMENTS", "3")
+    assert client.post("/api/v1/deployments", json={
+        "project_name": "app-one",
+        "repository_url": "https://github.com/example/app-one",
+        "branch": "main",
+    }).status_code == 202
+    assert client.post("/api/v1/deployments", json={
+        "project_name": "app-two",
+        "repository_url": "https://github.com/example/app-two",
+        "branch": "main",
+    }).status_code == 202
+    assert client.post("/api/v1/deployments", json={
+        "project_name": "app-three",
+        "repository_url": "https://github.com/example/app-three",
+        "branch": "main",
+    }).status_code == 202
+    blocked = client.post("/api/v1/deployments", json={
+        "project_name": "app-four",
+        "repository_url": "https://github.com/example/app-four",
+        "branch": "main",
+    })
+    assert blocked.status_code == 429
+    assert len(client.get("/api/v1/deployments").json()) == 3
+
+
+def test_terminal_deployment_releases_active_quota(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_MAX_ACTIVE_DEPLOYMENTS", "1")
+    created = create_deployment()
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "quota-worker-secret")
+    claim = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "quota-worker-secret"},
+        json={"worker_id": "quota-worker", "lease_seconds": 60},
+    )
+    assert claim.status_code == 200
+    finished = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "quota-worker-secret"},
+        json={"worker_id": "quota-worker", "state": "live", "message": "Completed"},
+    )
+    assert finished.status_code == 200
+    assert client.post("/api/v1/deployments", json={
+        "project_name": "next-app",
+        "repository_url": "https://github.com/example/next-app",
+        "branch": "main",
+    }).status_code == 202
+
+
+def test_deployment_quota_rejects_invalid_configuration(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_MAX_ACTIVE_DEPLOYMENTS", "zero")
+    response = client.post("/api/v1/deployments", json={
+        "project_name": "quota-app",
+        "repository_url": "https://github.com/example/quota-app",
+        "branch": "main",
+    })
+    assert response.status_code == 503
