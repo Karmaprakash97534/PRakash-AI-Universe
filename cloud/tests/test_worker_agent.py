@@ -54,3 +54,45 @@ def test_node_heartbeat_sends_version_and_worker_identity():
     request = urlopen.call_args.args[0]
     assert request.full_url == "http://localhost:8000/internal/v1/workers/heartbeat"
     assert json.loads(request.data) == {"worker_id": "worker-test", "version": "0.2.0"}
+
+
+
+def test_worker_can_poll_cancellation_status():
+    client = WorkerClient("http://localhost:8000", "secret", "worker-test")
+    expected = {"deployment_id": "deployment-9", "cancellation_requested": True}
+
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self):
+            return json.dumps(expected).encode()
+
+    with patch("worker.agent.urllib.request.urlopen", return_value=Response()) as urlopen:
+        result = client.cancellation_status("deployment-9")
+    assert result == expected
+    request = urlopen.call_args.args[0]
+    assert request.get_method() == "GET"
+    assert request.full_url.endswith("/cancellation?worker_id=worker-test")
+    assert request.get_header("X-worker-token") == "secret"
+
+
+def test_worker_acknowledges_cancellation_only_via_explicit_method():
+    client = WorkerClient("http://localhost:8000", "secret", "worker-test")
+    expected = {"id": "deployment-9", "state": "cancelled"}
+
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self):
+            return json.dumps(expected).encode()
+
+    with patch("worker.agent.urllib.request.urlopen", return_value=Response()) as urlopen:
+        result = client.acknowledge_cancellation("deployment-9")
+    assert result == expected
+    request = urlopen.call_args.args[0]
+    assert request.full_url.endswith("/cancellation/ack")
+    assert json.loads(request.data) == {"worker_id": "worker-test"}
