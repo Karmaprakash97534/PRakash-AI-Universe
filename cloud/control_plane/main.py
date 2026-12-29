@@ -599,3 +599,15 @@ def update_deployment_state(
         )
     database.record_audit_event("worker", payload.worker_id, f"deployment.{payload.state.value}", deployment_id, datetime.now(timezone.utc).isoformat())
     return to_deployment(updated)
+
+
+@app.get("/dashboard", include_in_schema=False)
+def serve_customer_dashboard():
+    """Serve the static customer dashboard from the same origin as the API."""
+    from pathlib import Path
+    from fastapi.responses import HTMLResponse
+
+    dashboard_path = Path(__file__).resolve().parents[1] / "dashboard" / "index.html"
+    if not dashboard_path.is_file():
+        raise HTTPException(status_code=404, detail="Customer dashboard is not installed.")
+    return HTMLResponse(dashboard_path.read_text(encoding="utf-8"))
