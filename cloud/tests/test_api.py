@@ -119,3 +119,50 @@ def test_worker_rejects_invalid_token(monkeypatch):
         json={"state": "building", "message": "Worker picked up job"},
     )
     assert response.status_code == 401
+
+
+def test_worker_claims_oldest_queued_deployment(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 120},
+    )
+    assert response.status_code == 200
+    claimed = response.json()
+    assert claimed["id"] == created["id"]
+    assert claimed["state"] == "building"
+    assert claimed["claimed_by"] == "worker-a"
+    assert claimed["lease_expires_at"] is not None
+
+
+def test_worker_claim_returns_null_when_queue_is_empty(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a"},
+    )
+    assert response.status_code == 200
+    assert response.json() is None
+
+
+def test_worker_claim_requires_valid_token(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "bad-token"},
+        json={"worker_id": "worker-a"},
+    )
+    assert response.status_code == 401
+
+
+def test_worker_claim_validates_lease_bounds(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 5},
+    )
+    assert response.status_code == 422
