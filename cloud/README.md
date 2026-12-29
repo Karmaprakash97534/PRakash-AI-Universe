@@ -269,3 +269,10 @@ PYTHONPATH=. python -m worker.agent --poll-cancellation DEPLOYMENT_ID
 ```
 
 The CLI intentionally does not auto-acknowledge: acknowledgement is valid only after a real runtime adapter has confirmed process/container exit and completed workspace cleanup. No such runtime termination integration is enabled yet.
+
+
+## Cancellation lifecycle orchestration contract (not a Docker runtime)
+
+`worker.cancellation_lifecycle.handle_cancellation(client, deployment_id, runtime)` defines the safe order for a future isolated runtime: check the cancellation flag, request termination, wait for confirmed workload exit, clean the job workspace, and only then acknowledge cancellation to the control plane. It refuses to acknowledge if exit is not confirmed or cleanup fails. The termination wait is bounded to 1–300 seconds.
+
+The runtime is injected through a small interface (`terminate`, `wait_stopped`, `cleanup_workspace`) so tests can verify ordering without running customer code. No concrete Docker implementation is included, and this contract does not itself kill processes, guarantee cleanup, or provide isolation. A production adapter must implement those methods against an isolated ephemeral host and treat cleanup failures as incidents requiring operator attention.
