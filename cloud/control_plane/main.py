@@ -66,6 +66,7 @@ class DeploymentState(str, Enum):
     BUILDING = "building"
     LIVE = "live"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 class CustomerProvisionRequest(BaseModel):
@@ -341,6 +342,32 @@ def create_deployment(payload: DeploymentRequest, customer_id: str = Depends(get
         )
     database.record_audit_event("customer", customer_id, "deployment.created", deployment_id, created_at.isoformat())
     return to_deployment(record)
+
+
+@app.post("/api/v1/deployments/{deployment_id}/cancel", response_model=Deployment)
+def cancel_deployment(
+    deployment_id: str,
+    customer_id: str = Depends(get_customer_id),
+) -> Deployment:
+    """Cancel a queued deployment owned by the authenticated customer.
+
+    Building deployments cannot be force-stopped until an isolated worker
+    cancellation/termination protocol is available.
+    """
+    current = database.fetch_deployment(deployment_id)
+    if current is None or current.get("customer_id") != customer_id:
+        raise HTTPException(status_code=404, detail="Deployment not found.")
+    updated = database.cancel_queued_deployment(deployment_id, customer_id)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only queued deployments can be cancelled; building or terminal deployments cannot be stopped through this MVP API.",
+        )
+    database.record_audit_event(
+        "customer", customer_id, "deployment.cancelled",
+        deployment_id, datetime.now(timezone.utc).isoformat(),
+    )
+    return to_deployment(updated)
 
 
 @app.get("/api/v1/deployments", response_model=list[Deployment])
