@@ -426,3 +426,34 @@ def test_real_customer_api_key_is_accepted_and_tenant_scoped(monkeypatch):
     assert created.status_code == 202
     assert created.json()["customer_id"] == customer["customer_id"]
     assert client.get("/api/v1/deployments", headers=headers).json()[0]["id"] == created.json()["id"]
+
+
+def test_admin_can_revoke_customer_api_key(monkeypatch):
+    import hashlib
+
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    app.dependency_overrides.pop(get_customer_id, None)
+    customer = client.post(
+        "/internal/v1/customers",
+        headers={"X-Admin-Token": "admin-test-token"},
+        json={"name": "Revocation Tenant"},
+    ).json()
+    api_headers = {"Authorization": "Bearer " + customer["api_key"]}
+    assert client.get("/api/v1/deployments", headers=api_headers).status_code == 200
+
+    revoked = client.post(
+        f"/internal/v1/customers/{customer['customer_id']}/revoke",
+        headers={"X-Admin-Token": "admin-test-token"},
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["active"] is False
+    assert client.get("/api/v1/deployments", headers=api_headers).status_code == 401
+
+    digest = hashlib.sha256(customer["api_key"].encode()).hexdigest()
+    assert database.find_active_customer_by_key_hash(digest) is None
+
+
+def test_customer_key_revocation_requires_admin_token(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    response = client.post("/internal/v1/customers/not-a-customer/revoke")
+    assert response.status_code == 401
