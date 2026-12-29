@@ -3,6 +3,7 @@
 PRakash Cloud is the planned deployment-platform module inside PRakash AI Universe. This is an early control-plane service, not yet a production hosting platform.
 
 ## Current capabilities
+- Record customer provisioning, API-key revocation, and API-key rotation in a metadata-only security audit table; plaintext API keys and admin secrets are never written to audit events.
 - Provision customer records through an admin-token-protected internal endpoint.
 - Revoke an active customer API key through an admin-token-protected internal endpoint; revoked keys immediately fail customer authentication.
 - Rotate an active customer API key through an admin-token-protected internal endpoint; the old key is invalidated and the new key is returned once.
@@ -53,7 +54,9 @@ Copy `.env.example` to your local environment configuration and set values throu
 
 - `PRAKASH_CLOUD_DB`: SQLite file path; defaults to `cloud/prakash_cloud.db`.
 - `PRAKASH_CLOUD_WORKER_TOKEN`: long random shared secret required for internal worker endpoints. Never commit the real token.
-- `PRAKASH_CLOUD_ADMIN_TOKEN`: long random secret required to provision customers. Never commit the real token.
+- `PRAKASH_CLOUD_ADMIN_TOKEN`: long random secret required to provision customers and manage API keys. Never commit the real token.
+
+Security audit events currently cover customer provisioning, API-key revocation, and key rotation. They are stored locally in SQLite for internal diagnostics; no public audit API or retention/archival policy is provided yet.
 
 ## API
 - `GET /health`
