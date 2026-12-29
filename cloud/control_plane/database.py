@@ -297,3 +297,13 @@ def fetch_audit_events(limit: int = 100) -> List[Dict[str, Any]]:
             (limit,),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def check_database() -> bool:
+    """Return whether the configured SQLite database accepts a simple query."""
+    try:
+        with get_connection() as connection:
+            connection.execute("SELECT 1").fetchone()
+        return True
+    except sqlite3.Error:
+        return False
