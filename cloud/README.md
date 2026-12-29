@@ -251,3 +251,10 @@ These are decision/accounting helpers only. They do not reserve disk space, impo
 Customers can cancel their own queued deployment with `POST /api/v1/deployments/{deployment_id}/cancel`. The operation is atomic, tenant-scoped, records an audit event, and changes the state to `cancelled`, releasing the active-deployment quota. Repeated cancellation or cancellation after a worker has claimed the job returns HTTP 409; another tenant's deployment returns 404.
 
 This MVP does not force-stop a building workload. Safe in-flight cancellation requires a worker acknowledgement protocol and an isolated runtime termination/cleanup mechanism. The API deliberately refuses to imply that a running process was stopped. No customer-code execution is enabled.
+
+
+## Cooperative worker cancellation protocol
+
+A customer cancellation request immediately cancels a queued deployment. For a building deployment, the API sets a durable `cancellation_requested` flag and returns the still-building record while waiting for the active worker. The lease owner polls `GET /internal/v1/deployments/{deployment_id}/cancellation?worker_id=...` with the worker token. Only that current, non-expired lease owner can acknowledge with `POST /internal/v1/deployments/{deployment_id}/cancellation/ack`; acknowledgement changes the state to `cancelled` and releases the lease/quota.
+
+The acknowledgement endpoint records the worker's assertion that termination has happened; this control plane cannot independently verify or kill a process. The current worker agent does not yet poll this endpoint or terminate containers, and container execution remains disabled. A production adapter must stop the workload, wait for process/container exit, clean the isolated workspace, then acknowledge. Lease expiry/retry remains the fallback if the worker disappears.
