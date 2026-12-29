@@ -29,6 +29,12 @@ A PostgreSQL target schema is provided at `migrations/postgresql/001_initial_sch
 
 Before migration, implement and test a PostgreSQL database adapter (including placeholder/transaction differences and atomic quota enforcement), add a versioned migration runner, export and reconcile legacy rows with NULL customer IDs, verify tenant counts and audit history, and rehearse backup plus restore. Use a maintenance window or a controlled dual-write/cutover plan; never assume copying the SQLite file is a PostgreSQL migration.
 
+## Deployment log API
+
+Workers can append individual log lines with POST /internal/v1/deployments/{deployment_id}/logs using the worker token and current lease-owning worker ID. Each line is limited to 2,000 characters and one of three levels (info, warning, error). At most the latest 1,000 lines per deployment are retained by this SQLite MVP. Customers can read their own deployment logs with GET /api/v1/deployments/{deployment_id}/logs?after_id=0&limit=200; use the last returned log ID as after_id for the next page. Cross-tenant reads return 404.
+
+Workers must redact credentials, environment values, personal data, and other secrets before submitting logs. The API cannot reliably detect every secret in arbitrary log text. This is metadata/log storage only: no real build process currently emits logs.
+
 ## Request observability
 
 Every HTTP response includes an `X-Request-ID` header. A supplied ID is accepted only when it is 1–64 characters from letters, digits, dot, underscore, or hyphen; otherwise the API generates a new ID. Request logs include the ID, HTTP method, URL path, status code, and elapsed milliseconds. Authorization headers, API keys, admin/worker tokens, and request bodies are deliberately not logged. Configure the hosting environment's log collector and retention policy before production use.
@@ -79,6 +85,8 @@ Security audit events cover customer provisioning, API-key revocation, key rotat
 - `POST /api/v1/deployments` with `Authorization: Bearer YOUR_API_KEY`
 - `GET /api/v1/deployments` with `Authorization: Bearer YOUR_API_KEY`
 - `GET /api/v1/deployments/{deployment_id}` with `Authorization: Bearer YOUR_API_KEY` (another tenant's deployment returns 404)
+- `GET /api/v1/deployments/{deployment_id}/logs?after_id=0&limit=200` with customer bearer key (tenant-scoped, paginated)
+- `POST /internal/v1/deployments/{deployment_id}/logs` with worker token and active lease owner
 - `POST /internal/v1/worker/claim` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Returns one claimed deployment or `null` when the queue is empty.
 - `POST /internal/v1/deployments/{deployment_id}/heartbeat` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Only the current worker can renew a non-expired lease.
 - `PATCH /internal/v1/deployments/{deployment_id}/state` with `worker_id`, `state`, and `message` (requires `X-Worker-Token`; only the current lease owner can finish a building deployment)
