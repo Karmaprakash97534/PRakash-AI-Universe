@@ -3,6 +3,9 @@
 PRakash Cloud is the planned deployment-platform module inside PRakash AI Universe. This is an early control-plane service, not yet a production hosting platform.
 
 ## Current capabilities
+- Provision customer records through an admin-token-protected internal endpoint.
+- Authenticate customer API requests with high-entropy bearer API keys; persist only SHA-256 key hashes.
+- Scope deployment list and detail access to the authenticated customer (tenant).
 - Validate GitHub repository URLs against HTTPS, host, owner/repository path, and reject embedded credentials, custom ports, query strings, and fragments.
 - Reject malformed Git branch names before storing deployment requests.
 - Accept deployment requests for HTTPS GitHub repository URLs and branches.
@@ -28,6 +31,10 @@ uvicorn control_plane.main:app --reload
 
 Open http://127.0.0.1:8000/docs.
 
+## Customer API access
+Set PRAKASH_CLOUD_ADMIN_TOKEN to a long random secret before provisioning customers. Provisioning is an operator-only action; there is no public signup endpoint. Call POST /internal/v1/customers with the X-Admin-Token header and a JSON body containing the customer name. The response returns a one-time pk_live_ API key. Store it securely; only its SHA-256 hash is persisted. Customer deployment endpoints require Authorization: Bearer YOUR_API_KEY. Each customer can list and retrieve only its own deployments. Older deployment rows without a customer ID are not visible through customer APIs; back up and explicitly reconcile legacy rows before production use.
+
+
 ## Metadata-only worker scaffold
 With the API running and `PRAKASH_CLOUD_WORKER_TOKEN` configured to the same secret in both processes:
 ```bash
@@ -43,13 +50,15 @@ The command claims at most one queue record and prints limited deployment metada
 Copy `.env.example` to your local environment configuration and set values through your shell or deployment secret manager. The application does not automatically load a .env file.
 
 - `PRAKASH_CLOUD_DB`: SQLite file path; defaults to `cloud/prakash_cloud.db`.
-- `PRAKASH_CLOUD_WORKER_TOKEN`: long random shared secret required for internal worker state updates. Never commit the real token.
+- `PRAKASH_CLOUD_WORKER_TOKEN`: long random shared secret required for internal worker endpoints. Never commit the real token.
+- `PRAKASH_CLOUD_ADMIN_TOKEN`: long random secret required to provision customers. Never commit the real token.
 
 ## API
 - `GET /health`
-- `POST /api/v1/deployments`
-- `GET /api/v1/deployments`
-- `GET /api/v1/deployments/{deployment_id}`
+- `POST /internal/v1/customers` with `X-Admin-Token` (operator-only; returns a one-time API key).
+- `POST /api/v1/deployments` with `Authorization: Bearer YOUR_API_KEY`
+- `GET /api/v1/deployments` with `Authorization: Bearer YOUR_API_KEY`
+- `GET /api/v1/deployments/{deployment_id}` with `Authorization: Bearer YOUR_API_KEY` (another tenant's deployment returns 404)
 - `POST /internal/v1/worker/claim` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Returns one claimed deployment or `null` when the queue is empty.
 - `POST /internal/v1/deployments/{deployment_id}/heartbeat` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Only the current worker can renew a non-expired lease.
 - `PATCH /internal/v1/deployments/{deployment_id}/state` with `worker_id`, `state`, and `message` (requires `X-Worker-Token`; only the current lease owner can finish a building deployment)
@@ -57,12 +66,12 @@ Copy `.env.example` to your local environment configuration and set values throu
 The internal endpoints only claim deployment metadata and record state transitions. A claim atomically changes `queued` to `building` and stores the worker ID and lease expiry. When a worker claims a job, it should send periodic heartbeats before its lease expires. An expired claim is returned to `queued` when the next worker calls the claim endpoint, then it can be claimed again. Only the current worker that owns a non-expired lease can mark a building deployment `live` or `failed`; state updates cannot bypass the claim endpoint. Terminal transitions clear the worker lease. The worker does not clone repositories, build images, or run containers. These endpoints should not be exposed to the public internet.
 
 ## Security and production limitations
-- **P0 production blocker:** customer-facing create/list/detail endpoints have no customer authentication or per-user authorization. Deployment records are currently globally readable. Do not expose this API to real customers or the public internet until identity, tenant ownership, and authorization checks are implemented.
+- Customer API-key authentication and tenant-scoped deployment reads are implemented as an MVP scaffold. There is no public signup, key rotation/revocation endpoint, user login, or role-based access control yet. Keep admin provisioning private and protect all secrets.
 - The worker CLI is metadata-only protocol scaffolding, not a build executor. It must not be used as a production queue consumer; it intentionally performs no customer-code execution.
 - Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, or full dead-letter queue.
 - Each deployment permits three worker claims by default; an expired third claim is marked failed rather than requeued. This is a bounded retry safeguard, not a full dead-letter queue.
 - Worker state completion is bound to the claimed worker ID and a non-expired lease, with the final database update guarded by those conditions.
-- The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
+- Customer and worker tokens are minimal shared-secret scaffolds, not a replacement for workload identity, secret rotation, or network isolation.
 - The API and metadata-only worker do not clone repositories, build images, or run customer applications.
 - Never execute untrusted customer code on the control-plane host.
 - Before enabling builds, implement isolated ephemeral workers, CPU/RAM/time limits, network egress controls, image scanning, secret management, audit logs, and abuse controls.
