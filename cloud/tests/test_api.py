@@ -403,3 +403,26 @@ def test_customer_api_key_cannot_read_other_tenant_records():
     app.dependency_overrides[get_customer_id] = lambda: "tenant-b"
     assert client.get(f"/api/v1/deployments/{created['id']}").status_code == 404
     assert client.get("/api/v1/deployments").json() == []
+
+
+def test_real_customer_api_key_is_accepted_and_tenant_scoped(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_ADMIN_TOKEN", "admin-test-token")
+    app.dependency_overrides.pop(get_customer_id, None)
+    customer = client.post(
+        "/internal/v1/customers",
+        headers={"X-Admin-Token": "admin-test-token"},
+        json={"name": "API Key Tenant"},
+    ).json()
+    headers = {"Authorization": "Bearer " + customer["api_key"]}
+    created = client.post(
+        "/api/v1/deployments",
+        headers=headers,
+        json={
+            "project_name": "tenant-app",
+            "repository_url": "https://github.com/example/tenant-app",
+            "branch": "main",
+        },
+    )
+    assert created.status_code == 202
+    assert created.json()["customer_id"] == customer["customer_id"]
+    assert client.get("/api/v1/deployments", headers=headers).json()[0]["id"] == created.json()["id"]
