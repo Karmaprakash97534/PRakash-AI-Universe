@@ -44,6 +44,7 @@ class DeploymentRequest(BaseModel):
 
 
 class DeploymentStateUpdate(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
     state: DeploymentState
     message: str = Field(min_length=1, max_length=500)
 
@@ -179,29 +180,24 @@ def update_deployment_state(
     if current is None:
         raise HTTPException(status_code=404, detail="Deployment not found")
 
-    allowed_transitions = {
-        DeploymentState.QUEUED.value: {
-            DeploymentState.BUILDING.value,
-            DeploymentState.FAILED.value,
-        },
-        DeploymentState.BUILDING.value: {
-            DeploymentState.LIVE.value,
-            DeploymentState.FAILED.value,
-        },
-        DeploymentState.LIVE.value: set(),
-        DeploymentState.FAILED.value: set(),
-    }
-    if payload.state.value not in allowed_transitions[current["state"]]:
+    if current["state"] != DeploymentState.BUILDING.value or payload.state.value not in {
+        DeploymentState.LIVE.value,
+        DeploymentState.FAILED.value,
+    }:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Invalid deployment transition: {current['state']} -> {payload.state.value}",
+            detail="Workers may only finish a deployment currently in building state.",
         )
 
     updated = database.update_deployment_state(
         deployment_id,
         payload.state.value,
         payload.message,
+        payload.worker_id,
     )
     if updated is None:
-        raise HTTPException(status_code=404, detail="Deployment not found")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Lease is missing, expired, or owned by another worker.",
+        )
     return to_deployment(updated)
