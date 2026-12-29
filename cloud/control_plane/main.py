@@ -17,7 +17,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.3.0",
+    version="0.4.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -48,6 +48,11 @@ class DeploymentStateUpdate(BaseModel):
     message: str = Field(min_length=1, max_length=500)
 
 
+class WorkerClaimRequest(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
+    lease_seconds: int = Field(default=300, ge=30, le=900)
+
+
 class Deployment(BaseModel):
     id: str
     project_name: str
@@ -56,6 +61,8 @@ class Deployment(BaseModel):
     state: DeploymentState
     created_at: datetime
     message: str
+    claimed_by: str | None = None
+    lease_expires_at: datetime | None = None
 
 
 database.init_db()
@@ -116,6 +123,17 @@ def get_deployment(deployment_id: str) -> Deployment:
     if record is None:
         raise HTTPException(status_code=404, detail="Deployment not found")
     return to_deployment(record)
+
+
+@app.post("/internal/v1/worker/claim", response_model=Deployment | None)
+def claim_deployment(
+    payload: WorkerClaimRequest,
+    x_worker_token: str | None = Header(default=None),
+) -> Deployment | None:
+    """Atomically assign one queued metadata record to a worker; no code is executed."""
+    verify_worker_token(x_worker_token)
+    record = database.claim_next_deployment(payload.worker_id, payload.lease_seconds)
+    return to_deployment(record) if record else None
 
 
 @app.patch(
