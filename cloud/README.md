@@ -258,3 +258,14 @@ This MVP does not force-stop a building workload. Safe in-flight cancellation re
 A customer cancellation request immediately cancels a queued deployment. For a building deployment, the API sets a durable `cancellation_requested` flag and returns the still-building record while waiting for the active worker. The lease owner polls `GET /internal/v1/deployments/{deployment_id}/cancellation?worker_id=...` with the worker token. Only that current, non-expired lease owner can acknowledge with `POST /internal/v1/deployments/{deployment_id}/cancellation/ack`; acknowledgement changes the state to `cancelled` and releases the lease/quota.
 
 The acknowledgement endpoint records the worker's assertion that termination has happened; this control plane cannot independently verify or kill a process. The current worker agent does not yet poll this endpoint or terminate containers, and container execution remains disabled. A production adapter must stop the workload, wait for process/container exit, clean the isolated workspace, then acknowledge. Lease expiry/retry remains the fallback if the worker disappears.
+
+
+### Worker cancellation client commands
+
+The metadata-only worker client exposes `cancellation_status(deployment_id)` and an explicit `acknowledge_cancellation(deployment_id)` method. The CLI can inspect one deployment's cancellation flag without claiming or modifying it:
+
+```bash
+PYTHONPATH=. python -m worker.agent --poll-cancellation DEPLOYMENT_ID
+```
+
+The CLI intentionally does not auto-acknowledge: acknowledgement is valid only after a real runtime adapter has confirmed process/container exit and completed workspace cleanup. No such runtime termination integration is enabled yet.
