@@ -17,7 +17,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.5.0",
+    version="0.6.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -68,6 +68,8 @@ class Deployment(BaseModel):
     message: str
     claimed_by: str | None = None
     lease_expires_at: datetime | None = None
+    attempt_count: int = 0
+    max_attempts: int = 3
 
 
 database.init_db()
