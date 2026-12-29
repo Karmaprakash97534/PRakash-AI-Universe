@@ -65,3 +65,26 @@ def fetch_deployments() -> List[Dict[str, Any]]:
             "SELECT * FROM deployments ORDER BY created_at DESC"
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def update_deployment_state(
+    deployment_id: str,
+    state: str,
+    message: str,
+) -> Optional[Dict[str, Any]]:
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE deployments
+            SET state = ?, message = ?
+            WHERE id = ?
+            """,
+            (state, message, deployment_id),
+        )
+        if cursor.rowcount == 0:
+            return None
+        row = connection.execute(
+            "SELECT * FROM deployments WHERE id = ?",
+            (deployment_id,),
+        ).fetchone()
+    return dict(row) if row else None
