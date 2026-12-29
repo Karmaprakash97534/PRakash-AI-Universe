@@ -23,6 +23,12 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 - Include a separate metadata-only worker CLI scaffold and worker-client tests.
 - Run API and worker-client tests through GitHub Actions.
 
+## PostgreSQL migration preparation
+
+A PostgreSQL target schema is provided at `migrations/postgresql/001_initial_schema.sql`. It is a planning artifact only: the running application still uses SQLite and its current database module is not PostgreSQL-compatible. Do not apply this SQL as a production cutover.
+
+Before migration, implement and test a PostgreSQL database adapter (including placeholder/transaction differences and atomic quota enforcement), add a versioned migration runner, export and reconcile legacy rows with NULL customer IDs, verify tenant counts and audit history, and rehearse backup plus restore. Use a maintenance window or a controlled dual-write/cutover plan; never assume copying the SQLite file is a PostgreSQL migration.
+
 ## Run locally
 ```bash
 cd cloud
