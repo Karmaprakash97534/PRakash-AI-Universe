@@ -81,8 +81,59 @@ def fetch_deployments() -> List[Dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def recover_expired_claims() -> int:
+    """Return expired in-progress claims to the queue for another worker."""
+    now = datetime.now(timezone.utc).isoformat()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE deployments
+            SET state = 'queued',
+                message = 'Previous worker lease expired; deployment returned to queue.',
+                claimed_by = NULL,
+                lease_expires_at = NULL
+            WHERE state = 'building'
+              AND lease_expires_at IS NOT NULL
+              AND lease_expires_at < ?
+            """,
+            (now,),
+        )
+        return cursor.rowcount
+
+
+def heartbeat_deployment(
+    deployment_id: str, worker_id: str, lease_seconds: int
+) -> Optional[Dict[str, Any]]:
+    """Extend a live lease only for its current worker owner."""
+    now = datetime.now(timezone.utc)
+    expires = (now + timedelta(seconds=lease_seconds)).isoformat()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE deployments
+            SET lease_expires_at = ?, message = ?
+            WHERE id = ? AND state = 'building' AND claimed_by = ?
+              AND lease_expires_at >= ?
+            """,
+            (
+                expires,
+                f"Worker {worker_id} heartbeat received; lease extended.",
+                deployment_id,
+                worker_id,
+                now.isoformat(),
+            ),
+        )
+        if cursor.rowcount != 1:
+            return None
+        row = connection.execute(
+            "SELECT * FROM deployments WHERE id = ?", (deployment_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def claim_next_deployment(worker_id: str, lease_seconds: int) -> Optional[Dict[str, Any]]:
-    """Atomically claim the oldest queued deployment for one worker."""
+    """Recover expired leases, then atomically claim the oldest queued deployment."""
+    recover_expired_claims()
     now = datetime.now(timezone.utc)
     expires = now + timedelta(seconds=lease_seconds)
     with get_connection() as connection:
@@ -125,8 +176,14 @@ def update_deployment_state(
 ) -> Optional[Dict[str, Any]]:
     with get_connection() as connection:
         cursor = connection.execute(
-            "UPDATE deployments SET state = ?, message = ? WHERE id = ?",
-            (state, message, deployment_id),
+            """
+            UPDATE deployments
+            SET state = ?, message = ?,
+                claimed_by = CASE WHEN ? IN ('live', 'failed') THEN NULL ELSE claimed_by END,
+                lease_expires_at = CASE WHEN ? IN ('live', 'failed') THEN NULL ELSE lease_expires_at END
+            WHERE id = ?
+            """,
+            (state, message, state, state, deployment_id),
         )
         if cursor.rowcount == 0:
             return None
