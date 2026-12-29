@@ -19,7 +19,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.9.0",
+    version="0.10.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -168,10 +168,12 @@ def provision_customer(
     verify_admin_token(x_admin_token)
     customer_id = str(uuid4())
     api_key = "pk_live_" + secrets.token_urlsafe(32)
+    created_at = datetime.now(timezone.utc).isoformat()
     database.create_customer(
         customer_id, payload.name, hashlib.sha256(api_key.encode("utf-8")).hexdigest(),
-        datetime.now(timezone.utc).isoformat(),
+        created_at,
     )
+    database.record_audit_event("admin", "admin-token", "customer.provisioned", customer_id, created_at)
     return CustomerProvisionResponse(
         customer_id=customer_id, name=payload.name, api_key=api_key,
         message="Store this API key securely. It is shown only once.",
@@ -187,6 +189,7 @@ def revoke_customer_key(
     verify_admin_token(x_admin_token)
     if not database.deactivate_customer(customer_id):
         raise HTTPException(status_code=404, detail="Active customer not found.")
+    database.record_audit_event("admin", "admin-token", "customer.key_revoked", customer_id, datetime.now(timezone.utc).isoformat())
     return {"customer_id": customer_id, "active": False, "message": "Customer API key revoked."}
 
 
@@ -203,6 +206,7 @@ def rotate_customer_key(
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Active customer not found.")
+    database.record_audit_event("admin", "admin-token", "customer.key_rotated", customer_id, datetime.now(timezone.utc).isoformat())
     return {
         "customer_id": customer_id,
         "api_key": api_key,
