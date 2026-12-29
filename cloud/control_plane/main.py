@@ -4,6 +4,9 @@ This service records deployment requests. It does not execute untrusted code
 or launch customer containers.
 """
 import hashlib
+import logging
+import re
+import time
 import hmac
 import secrets
 import os
@@ -17,11 +20,45 @@ from pydantic import AnyHttpUrl, BaseModel, Field, field_validator
 from control_plane import database
 
 
+logger = logging.getLogger("prakash_cloud.requests")
+
+
 app = FastAPI(
     title="PRakash Cloud API",
     version="0.12.0",
     description="Control-plane API with persistent deployment metadata.",
 )
+
+
+@app.middleware("http")
+async def request_observability(request, call_next):
+    """Attach a safe request ID and log method/path/status/duration only."""
+    supplied_id = request.headers.get("X-Request-ID", "")
+    request_id = (
+        supplied_id
+        if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", supplied_id)
+        else uuid4().hex
+    )
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    except Exception:
+        logger.error(
+            "request_failed request_id=%s method=%s path=%s",
+            request_id, request.method, request.url.path,
+        )
+        raise
+    finally:
+        duration_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "request_completed request_id=%s method=%s path=%s status_code=%s duration_ms=%.2f",
+            request_id, request.method, request.url.path, status_code, duration_ms,
+        )
 
 
 class DeploymentState(str, Enum):
