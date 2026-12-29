@@ -37,6 +37,36 @@ class WorkerClient:
         except urllib.error.URLError as exc:
             raise RuntimeError(f"Cannot reach control plane: {exc.reason}") from exc
 
+    def _get(self, path: str) -> Any:
+        request = urllib.request.Request(
+            f"{self.base_url}{path}",
+            headers={"X-Worker-Token": self.token},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Control plane returned HTTP {exc.code}: {detail}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Cannot reach control plane: {exc.reason}") from exc
+
+    def cancellation_status(self, deployment_id: str) -> dict[str, Any]:
+        from urllib.parse import urlencode
+        query = urlencode({"worker_id": self.worker_id})
+        return self._get(
+            f"/internal/v1/deployments/{deployment_id}/cancellation?{query}"
+        )
+
+    def acknowledge_cancellation(self, deployment_id: str) -> dict[str, Any]:
+        """Acknowledge only after the runtime confirms workload termination."""
+        return self._request(
+            f"/internal/v1/deployments/{deployment_id}/cancellation/ack",
+            {"worker_id": self.worker_id},
+        )
+
     def claim(self, lease_seconds: int = 120) -> dict[str, Any] | None:
         return self._request(
             "/internal/v1/worker/claim",
@@ -61,6 +91,7 @@ def main() -> int:
     parser.add_argument("--once", action="store_true", help="Send one heartbeat or claim one job and exit")
     parser.add_argument("--heartbeat-only", action="store_true", help="Report worker liveness without claiming jobs")
     parser.add_argument("--version", default="0.2.0")
+    parser.add_argument("--poll-cancellation", metavar="DEPLOYMENT_ID", help="Check cancellation status for a deployment owned by this worker")
     parser.add_argument("--poll-seconds", type=int, default=30)
     parser.add_argument("--lease-seconds", type=int, default=120)
     args = parser.parse_args()
@@ -75,6 +106,17 @@ def main() -> int:
         return 2
 
     client = WorkerClient(base_url, token, worker_id)
+    if args.poll_cancellation:
+        try:
+            result = client.cancellation_status(args.poll_cancellation)
+            print(json.dumps({"event": "cancellation_status", **result}, sort_keys=True))
+            if result["cancellation_requested"]:
+                print("Cancellation requested. Do not acknowledge until the runtime confirms process termination.", file=sys.stderr)
+            return 0
+        except (RuntimeError, KeyError, ValueError) as exc:
+            print(f"Worker error: {exc}", file=sys.stderr)
+            return 1
+
     while True:
         try:
             if args.heartbeat_only:
