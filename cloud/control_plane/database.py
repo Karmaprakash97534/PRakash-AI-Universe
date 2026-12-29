@@ -133,6 +133,25 @@ def insert_deployment_with_active_limit(item: Dict[str, Any], max_active: int) -
 
 
 
+def cancel_queued_deployment(deployment_id: str, customer_id: str) -> Optional[Dict[str, Any]]:
+    """Atomically cancel a queued deployment for its owning customer only."""
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.execute(
+            """UPDATE deployments
+               SET state = 'cancelled', message = 'Cancelled by customer.',
+                   claimed_by = NULL, lease_expires_at = NULL
+               WHERE id = ? AND customer_id = ? AND state = 'queued'""",
+            (deployment_id, customer_id),
+        )
+        if cursor.rowcount != 1:
+            return None
+        row = connection.execute(
+            "SELECT * FROM deployments WHERE id = ?", (deployment_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def fetch_deployment(deployment_id: str) -> Optional[Dict[str, Any]]:
     with get_connection() as connection:
         row = connection.execute(
