@@ -63,6 +63,19 @@ def init_db() -> None:
             )
         """)
         connection.execute("CREATE INDEX IF NOT EXISTS idx_deployment_logs_deployment_id ON deployment_logs(deployment_id, id)")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS deployment_metrics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                deployment_id TEXT NOT NULL REFERENCES deployments(id) ON DELETE CASCADE,
+                worker_id TEXT NOT NULL,
+                cpu_percent REAL NOT NULL CHECK (cpu_percent >= 0 AND cpu_percent <= 100),
+                memory_used_bytes INTEGER NOT NULL CHECK (memory_used_bytes >= 0),
+                memory_limit_bytes INTEGER NOT NULL CHECK (memory_limit_bytes >= 0),
+                build_duration_ms INTEGER NOT NULL CHECK (build_duration_ms >= 0),
+                sampled_at TEXT NOT NULL
+            )
+        """)
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_deployment_metrics_deployment_id ON deployment_metrics(deployment_id, id)")
         connection.execute("""CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
         connection.execute("""CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_type TEXT NOT NULL, actor_id TEXT, event_type TEXT NOT NULL, target_id TEXT, created_at TEXT NOT NULL)""")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_audit_events_created ON audit_events(created_at DESC)")
@@ -367,6 +380,67 @@ def fetch_customer_deployment_logs(deployment_id: str, customer_id: str, after_i
                WHERE logs.deployment_id = ? AND deployments.customer_id = ?
                  AND logs.id > ?
                ORDER BY logs.id ASC LIMIT ?""",
+            (deployment_id, customer_id, after_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def insert_worker_metric(deployment_id: str, worker_id: str, cpu_percent: float,
+                         memory_used_bytes: int, memory_limit_bytes: int,
+                         build_duration_ms: int, sampled_at: str,
+                         max_rows: int = 500) -> Optional[Dict[str, Any]]:
+    """Store one resource snapshot only for the active lease owner."""
+    now = datetime.now(timezone.utc).isoformat()
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        owner = connection.execute(
+            """SELECT id FROM deployments
+               WHERE id = ? AND state = 'building' AND claimed_by = ?
+                 AND lease_expires_at IS NOT NULL AND lease_expires_at >= ?""",
+            (deployment_id, worker_id, now),
+        ).fetchone()
+        if owner is None:
+            return None
+        connection.execute(
+            """INSERT INTO deployment_metrics
+               (deployment_id, worker_id, cpu_percent, memory_used_bytes,
+                memory_limit_bytes, build_duration_ms, sampled_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (deployment_id, worker_id, cpu_percent, memory_used_bytes,
+             memory_limit_bytes, build_duration_ms, sampled_at),
+        )
+        connection.execute(
+            """DELETE FROM deployment_metrics
+               WHERE deployment_id = ? AND id NOT IN (
+                   SELECT id FROM deployment_metrics WHERE deployment_id = ?
+                   ORDER BY id DESC LIMIT ?
+               )""",
+            (deployment_id, deployment_id, max_rows),
+        )
+        row = connection.execute(
+            """SELECT id, deployment_id, worker_id, cpu_percent, memory_used_bytes,
+                      memory_limit_bytes, build_duration_ms, sampled_at
+               FROM deployment_metrics WHERE deployment_id = ?
+               ORDER BY id DESC LIMIT 1""",
+            (deployment_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def fetch_customer_deployment_metrics(deployment_id: str, customer_id: str,
+                                      after_id: int = 0, limit: int = 200) -> List[Dict[str, Any]]:
+    """Return metric snapshots only for a deployment owned by this customer."""
+    with get_connection() as connection:
+        rows = connection.execute(
+            """SELECT metrics.id, metrics.deployment_id, metrics.worker_id,
+                      metrics.cpu_percent, metrics.memory_used_bytes,
+                      metrics.memory_limit_bytes, metrics.build_duration_ms,
+                      metrics.sampled_at
+               FROM deployment_metrics AS metrics
+               JOIN deployments AS deployments ON deployments.id = metrics.deployment_id
+               WHERE metrics.deployment_id = ? AND deployments.customer_id = ?
+                 AND metrics.id > ?
+               ORDER BY metrics.id ASC LIMIT ?""",
             (deployment_id, customer_id, after_id, limit),
         ).fetchall()
     return [dict(row) for row in rows]
