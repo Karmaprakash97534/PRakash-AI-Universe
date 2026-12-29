@@ -283,3 +283,10 @@ The runtime is injected through a small interface (`terminate`, `wait_stopped`, 
 `worker.build_manifest.create_build_manifest(preflight, builder_image_digest=...)` validates the non-executing source-preflight result and produces a deterministic manifest bound to the repository URL, branch, immutable source commit SHA, source counts, detected project profile, deployment ID, and an operator-supplied builder image digest. It rejects mutable image tags and any build plan that enables networking, privileged mode, Docker socket/host mounts, root execution, or a writable root filesystem. The manifest is serialized canonically and accompanied by a SHA-256 fingerprint for audit and later build-result correlation.
 
 This is provenance metadata, not a signature or proof that a builder image is trustworthy. The digest must come from a trusted operator-controlled registry process. The manifest does not run Docker, build an image, or execute customer code; execution remains disabled.
+
+
+## End-to-end build preparation pipeline (non-executing)
+
+`worker.build_pipeline.prepare_build_pipeline(...)` connects the existing pinned GitHub source preflight to deterministic build-manifest generation. It resolves the branch to a full commit SHA, downloads and safely extracts the pinned source, validates the source tree, detects the project profile, creates the restrictive build plan, and binds the result to an operator-supplied immutable builder-image digest. It returns the preflight details, canonical manifest, manifest SHA-256 fingerprint, and `status="prepared"`.
+
+The pipeline accepts injectable branch resolver and archive downloader functions for deterministic tests. It does not start Docker, install dependencies, execute customer code, create an image, or publish a deployment URL. Its execution flag is always false. The temporary preflight workspace is removed before the pipeline returns; this is preparation metadata only, not a persistent build workspace.
