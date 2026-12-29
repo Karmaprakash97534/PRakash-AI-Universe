@@ -565,3 +565,16 @@ def test_deployment_quota_rejects_invalid_configuration(monkeypatch):
         "branch": "main",
     })
     assert response.status_code == 503
+
+
+def test_readiness_reports_database_available():
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "available"}
+
+
+def test_readiness_returns_503_when_database_is_unavailable(monkeypatch):
+    monkeypatch.setattr(database, "check_database", lambda: False)
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Metadata database is unavailable."
