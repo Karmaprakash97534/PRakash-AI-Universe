@@ -29,6 +29,10 @@ A PostgreSQL target schema is provided at `migrations/postgresql/001_initial_sch
 
 Before migration, implement and test a PostgreSQL database adapter (including placeholder/transaction differences and atomic quota enforcement), add a versioned migration runner, export and reconcile legacy rows with NULL customer IDs, verify tenant counts and audit history, and rehearse backup plus restore. Use a maintenance window or a controlled dual-write/cutover plan; never assume copying the SQLite file is a PostgreSQL migration.
 
+## Request observability
+
+Every HTTP response includes an `X-Request-ID` header. A supplied ID is accepted only when it is 1–64 characters from letters, digits, dot, underscore, or hyphen; otherwise the API generates a new ID. Request logs include the ID, HTTP method, URL path, status code, and elapsed milliseconds. Authorization headers, API keys, admin/worker tokens, and request bodies are deliberately not logged. Configure the hosting environment's log collector and retention policy before production use.
+
 ## Run locally
 ```bash
 cd cloud
