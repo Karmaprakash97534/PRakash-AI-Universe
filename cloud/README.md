@@ -61,6 +61,16 @@ Open http://127.0.0.1:8000/docs.
 Set PRAKASH_CLOUD_ADMIN_TOKEN to a long random secret before provisioning customers. Provisioning is an operator-only action; there is no public signup endpoint. Call POST /internal/v1/customers with the X-Admin-Token header and a JSON body containing the customer name. The response returns a one-time pk_live_ API key. Store it securely; only its SHA-256 hash is persisted. Customer deployment endpoints require Authorization: Bearer YOUR_API_KEY. Each customer can list and retrieve only its own deployments. Older deployment rows without a customer ID are not visible through customer APIs; back up and explicitly reconcile legacy rows before production use.
 
 
+## Worker liveness agent
+The worker CLI can now run in heartbeat-only mode to keep its process status fresh without claiming deployment jobs. The control plane marks a worker offline when its last heartbeat is older than 90 seconds. Run it from `cloud/` with `PYTHONPATH=.` and the worker token configured:
+```bash
+export PRAKASH_CLOUD_CONTROL_PLANE_URL=http://127.0.0.1:8000
+export PRAKASH_CLOUD_WORKER_TOKEN='your-local-secret'
+export PRAKASH_CLOUD_WORKER_ID='worker-dev-1'
+PYTHONPATH=. python -m worker.agent --heartbeat-only --poll-seconds 30
+```
+Stop the process with Ctrl+C. This reports process liveness only; it does not establish that Docker is available or that the worker can build projects. Keep the interval below the 90-second offline threshold.
+
 ## Metadata-only worker scaffold
 With the API running and `PRAKASH_CLOUD_WORKER_TOKEN` configured to the same secret in both processes:
 ```bash
