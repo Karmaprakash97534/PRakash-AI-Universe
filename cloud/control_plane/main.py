@@ -164,6 +164,19 @@ class DeploymentLog(BaseModel):
     created_at: datetime
 
 
+class WorkerNodeHeartbeatRequest(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
+    version: str = Field(default="unknown", min_length=1, max_length=40)
+
+
+class WorkerNodeStatus(BaseModel):
+    worker_id: str
+    version: str
+    status: str
+    last_seen_at: datetime
+    created_at: datetime
+
+
 class WorkerHeartbeatRequest(BaseModel):
     worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
     lease_seconds: int = Field(default=300, ge=30, le=900)
