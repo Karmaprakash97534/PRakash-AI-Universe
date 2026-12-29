@@ -191,17 +191,18 @@ def update_deployment_state(
     deployment_id: str,
     state: str,
     message: str,
+    worker_id: str,
 ) -> Optional[Dict[str, Any]]:
+    now = datetime.now(timezone.utc).isoformat()
     with get_connection() as connection:
         cursor = connection.execute(
             """
             UPDATE deployments
-            SET state = ?, message = ?,
-                claimed_by = CASE WHEN ? IN ('live', 'failed') THEN NULL ELSE claimed_by END,
-                lease_expires_at = CASE WHEN ? IN ('live', 'failed') THEN NULL ELSE lease_expires_at END
-            WHERE id = ?
+            SET state = ?, message = ?, claimed_by = NULL, lease_expires_at = NULL
+            WHERE id = ? AND state = 'building' AND claimed_by = ?
+              AND lease_expires_at IS NOT NULL AND lease_expires_at >= ?
             """,
-            (state, message, state, state, deployment_id),
+            (state, message, deployment_id, worker_id, now),
         )
         if cursor.rowcount == 0:
             return None
