@@ -19,7 +19,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.11.0",
+    version="0.12.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -243,6 +243,7 @@ def create_deployment(payload: DeploymentRequest, customer_id: str = Depends(get
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Active deployment limit reached ({max_active}). Wait for a deployment to finish before creating another.",
         )
+    database.record_audit_event("customer", customer_id, "deployment.created", deployment_id, created_at.isoformat())
     return to_deployment(record)
 
 
@@ -267,6 +268,8 @@ def claim_deployment(
     """Atomically assign one queued metadata record to a worker; no code is executed."""
     verify_worker_token(x_worker_token)
     record = database.claim_next_deployment(payload.worker_id, payload.lease_seconds)
+    if record:
+        database.record_audit_event("worker", payload.worker_id, "deployment.claimed", record["id"], datetime.now(timezone.utc).isoformat())
     return to_deployment(record) if record else None
 
 
@@ -326,4 +329,5 @@ def update_deployment_state(
             status_code=status.HTTP_409_CONFLICT,
             detail="Lease is missing, expired, or owned by another worker.",
         )
+    database.record_audit_event("worker", payload.worker_id, f"deployment.{payload.state.value}", deployment_id, datetime.now(timezone.utc).isoformat())
     return to_deployment(updated)
