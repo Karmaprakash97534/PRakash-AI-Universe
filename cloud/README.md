@@ -276,3 +276,10 @@ The CLI intentionally does not auto-acknowledge: acknowledgement is valid only a
 `worker.cancellation_lifecycle.handle_cancellation(client, deployment_id, runtime)` defines the safe order for a future isolated runtime: check the cancellation flag, request termination, wait for confirmed workload exit, clean the job workspace, and only then acknowledge cancellation to the control plane. It refuses to acknowledge if exit is not confirmed or cleanup fails. The termination wait is bounded to 1–300 seconds.
 
 The runtime is injected through a small interface (`terminate`, `wait_stopped`, `cleanup_workspace`) so tests can verify ordering without running customer code. No concrete Docker implementation is included, and this contract does not itself kill processes, guarantee cleanup, or provide isolation. A production adapter must implement those methods against an isolated ephemeral host and treat cleanup failures as incidents requiring operator attention.
+
+
+## Deterministic build manifest (preflight only)
+
+`worker.build_manifest.create_build_manifest(preflight, builder_image_digest=...)` validates the non-executing source-preflight result and produces a deterministic manifest bound to the repository URL, branch, immutable source commit SHA, source counts, detected project profile, deployment ID, and an operator-supplied builder image digest. It rejects mutable image tags and any build plan that enables networking, privileged mode, Docker socket/host mounts, root execution, or a writable root filesystem. The manifest is serialized canonically and accompanied by a SHA-256 fingerprint for audit and later build-result correlation.
+
+This is provenance metadata, not a signature or proof that a builder image is trustworthy. The digest must come from a trusted operator-controlled registry process. The manifest does not run Docker, build an image, or execute customer code; execution remains disabled.
