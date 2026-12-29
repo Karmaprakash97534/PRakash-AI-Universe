@@ -758,3 +758,37 @@ def test_worker_node_status_marks_stale_worker_offline(monkeypatch):
     assert response.status_code == 200
     node = next(item for item in response.json() if item["worker_id"] == "stale-node")
     assert node["status"] == "offline"
+
+
+def test_customer_can_cancel_queued_deployment_and_release_quota(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_MAX_ACTIVE_DEPLOYMENTS", "1")
+    created = create_deployment()
+    cancelled = client.post(f"/api/v1/deployments/{created['id']}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["state"] == "cancelled"
+    assert cancelled.json()["claimed_by"] is None
+    assert client.post("/api/v1/deployments", json={
+        "project_name": "after-cancel",
+        "repository_url": "https://github.com/example/after-cancel",
+        "branch": "main",
+    }).status_code == 202
+
+
+def test_customer_cannot_cancel_another_tenants_deployment():
+    created = create_deployment()
+    app.dependency_overrides[get_customer_id] = lambda: "other-tenant"
+    assert client.post(f"/api/v1/deployments/{created['id']}/cancel").status_code == 404
+
+
+def test_building_deployment_cannot_be_cancelled_by_customer(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "cancel-worker-secret")
+    created = create_deployment()
+    claimed = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "cancel-worker-secret"},
+        json={"worker_id": "cancel-worker", "lease_seconds": 120},
+    )
+    assert claimed.status_code == 200
+    response = client.post(f"/api/v1/deployments/{created['id']}/cancel")
+    assert response.status_code == 409
+    assert client.get(f"/api/v1/deployments/{created['id']}").json()["state"] == "building"
