@@ -19,7 +19,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.10.0",
+    version="0.11.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -232,7 +232,17 @@ def create_deployment(payload: DeploymentRequest, customer_id: str = Depends(get
         "created_at": created_at.isoformat(),
         "message": "Request accepted. Isolated build worker integration is not enabled yet.",
     }
-    database.insert_deployment(record)
+    try:
+        max_active = int(os.getenv("PRAKASH_CLOUD_MAX_ACTIVE_DEPLOYMENTS", "3"))
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Deployment quota configuration is invalid.")
+    if max_active < 1:
+        raise HTTPException(status_code=503, detail="Deployment quota must be at least one.")
+    if not database.insert_deployment_with_active_limit(record, max_active):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Active deployment limit reached ({max_active}). Wait for a deployment to finish before creating another.",
+        )
     return to_deployment(record)
 
 
