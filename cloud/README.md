@@ -112,3 +112,11 @@ The internal endpoints only claim deployment metadata and record state transitio
 - Never execute untrusted customer code on the control-plane host.
 - Before enabling builds, implement isolated ephemeral workers, CPU/RAM/time limits, network egress controls, image scanning, secret management, audit logs, and abuse controls.
 - For multi-instance production use, migrate from SQLite to PostgreSQL and add migrations, backups, and operational monitoring.
+
+
+## Worker node liveness
+
+- Workers can register or refresh liveness with POST /internal/v1/workers/heartbeat using the shared worker token.
+- Operators can inspect GET /internal/v1/workers using the same token.
+- A worker is reported offline when its last heartbeat is older than 90 seconds; status is derived at read time.
+- Worker IDs and reported version are stored in SQLite. This is a liveness registry only: it does not start worker processes, send alerts, or prove that a worker can build containers. A real worker agent must call the heartbeat endpoint periodically.
