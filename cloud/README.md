@@ -4,6 +4,7 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 
 ## Current capabilities
 - Provision customer records through an admin-token-protected internal endpoint.
+- Revoke an active customer API key through an admin-token-protected internal endpoint; revoked keys immediately fail customer authentication.
 - Authenticate customer API requests with high-entropy bearer API keys; persist only SHA-256 key hashes.
 - Scope deployment list and detail access to the authenticated customer (tenant).
 - Validate GitHub repository URLs against HTTPS, host, owner/repository path, and reject embedded credentials, custom ports, query strings, and fragments.
@@ -56,6 +57,7 @@ Copy `.env.example` to your local environment configuration and set values throu
 ## API
 - `GET /health`
 - `POST /internal/v1/customers` with `X-Admin-Token` (operator-only; returns a one-time API key).
+- `POST /internal/v1/customers/{customer_id}/revoke` with `X-Admin-Token` (operator-only; deactivates the customer's API key).
 - `POST /api/v1/deployments` with `Authorization: Bearer YOUR_API_KEY`
 - `GET /api/v1/deployments` with `Authorization: Bearer YOUR_API_KEY`
 - `GET /api/v1/deployments/{deployment_id}` with `Authorization: Bearer YOUR_API_KEY` (another tenant's deployment returns 404)
@@ -66,7 +68,7 @@ Copy `.env.example` to your local environment configuration and set values throu
 The internal endpoints only claim deployment metadata and record state transitions. A claim atomically changes `queued` to `building` and stores the worker ID and lease expiry. When a worker claims a job, it should send periodic heartbeats before its lease expires. An expired claim is returned to `queued` when the next worker calls the claim endpoint, then it can be claimed again. Only the current worker that owns a non-expired lease can mark a building deployment `live` or `failed`; state updates cannot bypass the claim endpoint. Terminal transitions clear the worker lease. The worker does not clone repositories, build images, or run containers. These endpoints should not be exposed to the public internet.
 
 ## Security and production limitations
-- Customer API-key authentication and tenant-scoped deployment reads are implemented as an MVP scaffold. There is no public signup, key rotation/revocation endpoint, user login, or role-based access control yet. Keep admin provisioning private and protect all secrets.
+- Customer API-key authentication and tenant-scoped deployment reads are implemented as an MVP scaffold. There is no public signup, key rotation endpoint, user login, or role-based access control yet. An operator can revoke an active key with POST /internal/v1/customers/{customer_id}/revoke using X-Admin-Token. Keep admin provisioning private and protect all secrets.
 - The worker CLI is metadata-only protocol scaffolding, not a build executor. It must not be used as a production queue consumer; it intentionally performs no customer-code execution.
 - Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, or full dead-letter queue.
 - Each deployment permits three worker claims by default; an expired third claim is marked failed rather than requeued. This is a bounded retry safeguard, not a full dead-letter queue.
