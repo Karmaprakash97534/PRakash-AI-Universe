@@ -6,14 +6,9 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 - Accept deployment requests for HTTPS GitHub repository URLs and branches.
 - Persist deployment metadata in SQLite across API restarts.
 - List deployment records and retrieve a deployment by ID.
-- Expose a health endpoint.
+- Provide a worker-only deployment state endpoint protected by a shared token.
+- Enforce basic state transitions: queued -> building -> live/failed.
 - Run API tests through GitHub Actions.
-
-## Architecture today
-1. The API validates a deployment request.
-2. Deployment metadata is saved to a local SQLite database.
-3. The API returns the queued record.
-4. An isolated build worker, queue, runtime, and routing layer are future milestones.
 
 ## Run locally
 ```bash
@@ -27,20 +22,26 @@ uvicorn control_plane.main:app --reload
 
 Open http://127.0.0.1:8000/docs.
 
-## Database
-By default, SQLite data is stored at `cloud/prakash_cloud.db`. Override the location with the `PRAKASH_CLOUD_DB` environment variable.
+## Configuration
+Copy `.env.example` to your local environment configuration and set values through your shell or deployment secret manager. The application does not automatically load a .env file.
 
-For local development, SQLite avoids requiring a separate database server. Before multi-instance production use, migrate to PostgreSQL and add schema migrations, backups, access controls, and operational monitoring.
+- `PRAKASH_CLOUD_DB`: SQLite file path; defaults to `cloud/prakash_cloud.db`.
+- `PRAKASH_CLOUD_WORKER_TOKEN`: long random shared secret required for internal worker state updates. Never commit the real token.
 
 ## API
 - `GET /health`
 - `POST /api/v1/deployments`
 - `GET /api/v1/deployments`
 - `GET /api/v1/deployments/{deployment_id}`
+- `PATCH /internal/v1/deployments/{deployment_id}/state` (requires `X-Worker-Token`)
+
+The internal endpoint only records state transitions. It does not build or run containers, and should not be exposed to the public internet.
 
 ## Security and production limitations
-- There is no user authentication or per-user authorization yet.
-- The API records requests only; it does not clone repositories, build images, or run customer applications.
+- There is no customer authentication or per-user authorization yet.
+- There is no real build worker or deployment queue.
+- The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
+- The API does not clone repositories, build images, or run customer applications.
 - Never execute untrusted customer code on the control-plane host.
 - Before enabling builds, implement isolated ephemeral workers, CPU/RAM/time limits, network egress controls, image scanning, secret management, audit logs, and abuse controls.
-- Do not expose this starter publicly as a production hosting service.
+- For multi-instance production use, migrate from SQLite to PostgreSQL and add migrations, backups, and operational monitoring.
