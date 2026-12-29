@@ -52,6 +52,8 @@ def init_db() -> None:
             connection.execute("ALTER TABLE deployments ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
         if "max_attempts" not in columns:
             connection.execute("ALTER TABLE deployments ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3")
+        if "cancellation_requested" not in columns:
+            connection.execute("ALTER TABLE deployments ADD COLUMN cancellation_requested INTEGER NOT NULL DEFAULT 0")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS deployment_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -131,6 +133,38 @@ def insert_deployment_with_active_limit(item: Dict[str, Any], max_active: int) -
         )
     return True
 
+
+
+def request_deployment_cancellation(deployment_id: str, customer_id: str) -> Optional[Dict[str, Any]]:
+    """Cancel queued jobs immediately or signal the active lease owner."""
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT state FROM deployments WHERE id=? AND customer_id=?", (deployment_id, customer_id)).fetchone()
+        if row is None or row["state"] not in ("queued", "building"):
+            return None
+        if row["state"] == "queued":
+            connection.execute("""UPDATE deployments SET state='cancelled', message='Cancelled by customer.', claimed_by=NULL, lease_expires_at=NULL, cancellation_requested=0 WHERE id=? AND customer_id=? AND state='queued'""", (deployment_id, customer_id))
+        else:
+            connection.execute("""UPDATE deployments SET cancellation_requested=1, message='Cancellation requested; waiting for worker acknowledgement.' WHERE id=? AND customer_id=? AND state='building'""", (deployment_id, customer_id))
+        updated = connection.execute("SELECT * FROM deployments WHERE id=?", (deployment_id,)).fetchone()
+    return dict(updated) if updated else None
+
+
+def worker_cancellation_status(deployment_id: str, worker_id: str) -> Optional[bool]:
+    now = datetime.now(timezone.utc).isoformat()
+    with get_connection() as connection:
+        row = connection.execute("""SELECT cancellation_requested FROM deployments WHERE id=? AND state='building' AND claimed_by=? AND lease_expires_at IS NOT NULL AND lease_expires_at >= ?""", (deployment_id, worker_id, now)).fetchone()
+    return bool(row["cancellation_requested"]) if row else None
+
+
+def acknowledge_deployment_cancellation(deployment_id: str, worker_id: str) -> Optional[Dict[str, Any]]:
+    now = datetime.now(timezone.utc).isoformat()
+    with get_connection() as connection:
+        cursor = connection.execute("""UPDATE deployments SET state='cancelled', message='Worker acknowledged cancellation.', cancellation_requested=0, claimed_by=NULL, lease_expires_at=NULL WHERE id=? AND state='building' AND claimed_by=? AND cancellation_requested=1 AND lease_expires_at IS NOT NULL AND lease_expires_at >= ?""", (deployment_id, worker_id, now))
+        if cursor.rowcount != 1:
+            return None
+        row = connection.execute("SELECT * FROM deployments WHERE id=?", (deployment_id,)).fetchone()
+    return dict(row) if row else None
 
 
 def cancel_queued_deployment(deployment_id: str, customer_id: str) -> Optional[Dict[str, Any]]:
