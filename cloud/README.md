@@ -57,6 +57,16 @@ uvicorn control_plane.main:app --reload
 
 Open http://127.0.0.1:8000/docs.
 
+Open the customer dashboard at http://127.0.0.1:8000/dashboard. The dashboard uses the same-origin API and supports:
+- Connecting with a customer API key (entered manually and kept only in the current page session).
+- Creating a deployment request for a public GitHub repository and branch.
+- Listing deployments and inspecting an individual deployment.
+- Reading available deployment logs and resource metric snapshots.
+- Requesting cancellation for queued/building deployments.
+
+The dashboard does not provide public signup, GitHub OAuth, private-repository access, billing, or live hosting. A successful request currently creates a queued metadata record; it does not build or serve the application. Never enter admin or worker tokens in the customer dashboard.
+
+
 ## Customer API access
 Set PRAKASH_CLOUD_ADMIN_TOKEN to a long random secret before provisioning customers. Provisioning is an operator-only action; there is no public signup endpoint. Call POST /internal/v1/customers with the X-Admin-Token header and a JSON body containing the customer name. The response returns a one-time pk_live_ API key. Store it securely; only its SHA-256 hash is persisted. Customer deployment endpoints require Authorization: Bearer YOUR_API_KEY. Each customer can list and retrieve only its own deployments. Older deployment rows without a customer ID are not visible through customer APIs; back up and explicitly reconcile legacy rows before production use.
 
