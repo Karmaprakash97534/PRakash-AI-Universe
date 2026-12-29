@@ -229,6 +229,16 @@ def create_customer(customer_id: str, name: str, api_key_hash: str, created_at: 
         )
 
 
+def deactivate_customer(customer_id: str) -> bool:
+    """Deactivate a customer API key without exposing or returning its secret."""
+    with get_connection() as connection:
+        cursor = connection.execute(
+            "UPDATE customers SET active = 0 WHERE id = ? AND active = 1",
+            (customer_id,),
+        )
+        return cursor.rowcount == 1
+
+
 def find_active_customer_by_key_hash(api_key_hash: str) -> Optional[Dict[str, Any]]:
     with get_connection() as connection:
         row = connection.execute(
