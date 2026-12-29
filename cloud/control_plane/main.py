@@ -3,11 +3,13 @@
 This service records deployment requests. It does not execute untrusted code
 or launch customer containers.
 """
+import hmac
+import os
 from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, status
 from pydantic import AnyHttpUrl, BaseModel, Field, field_validator
 
 from control_plane import database
@@ -15,7 +17,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.2.0",
+    version="0.3.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -41,6 +43,11 @@ class DeploymentRequest(BaseModel):
         return value
 
 
+class DeploymentStateUpdate(BaseModel):
+    state: DeploymentState
+    message: str = Field(min_length=1, max_length=500)
+
+
 class Deployment(BaseModel):
     id: str
     project_name: str
@@ -56,6 +63,20 @@ database.init_db()
 
 def to_deployment(row: dict) -> Deployment:
     return Deployment(**row)
+
+
+def verify_worker_token(token: str | None) -> None:
+    expected = os.getenv("PRAKASH_CLOUD_WORKER_TOKEN", "")
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Worker status updates are not configured.",
+        )
+    if token is None or not hmac.compare_digest(token, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid worker credentials.",
+        )
 
 
 @app.get("/health")
@@ -95,3 +116,45 @@ def get_deployment(deployment_id: str) -> Deployment:
     if record is None:
         raise HTTPException(status_code=404, detail="Deployment not found")
     return to_deployment(record)
+
+
+@app.patch(
+    "/internal/v1/deployments/{deployment_id}/state",
+    response_model=Deployment,
+)
+def update_deployment_state(
+    deployment_id: str,
+    payload: DeploymentStateUpdate,
+    x_worker_token: str | None = Header(default=None),
+) -> Deployment:
+    verify_worker_token(x_worker_token)
+    current = database.fetch_deployment(deployment_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Deployment not found")
+
+    allowed_transitions = {
+        DeploymentState.QUEUED.value: {
+            DeploymentState.BUILDING.value,
+            DeploymentState.FAILED.value,
+        },
+        DeploymentState.BUILDING.value: {
+            DeploymentState.LIVE.value,
+            DeploymentState.FAILED.value,
+        },
+        DeploymentState.LIVE.value: set(),
+        DeploymentState.FAILED.value: set(),
+    }
+    if payload.state.value not in allowed_transitions[current["state"]]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Invalid deployment transition: {current['state']} -> {payload.state.value}",
+        )
+
+    updated = database.update_deployment_state(
+        deployment_id,
+        payload.state.value,
+        payload.message,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Deployment not found")
+    return to_deployment(updated)
