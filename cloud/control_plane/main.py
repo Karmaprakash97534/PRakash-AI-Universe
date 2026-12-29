@@ -17,7 +17,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.4.0",
+    version="0.5.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -49,6 +49,11 @@ class DeploymentStateUpdate(BaseModel):
 
 
 class WorkerClaimRequest(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
+    lease_seconds: int = Field(default=300, ge=30, le=900)
+
+
+class WorkerHeartbeatRequest(BaseModel):
     worker_id: str = Field(min_length=3, max_length=100, pattern=r"^[a-zA-Z0-9._-]+$")
     lease_seconds: int = Field(default=300, ge=30, le=900)
 
@@ -134,6 +139,28 @@ def claim_deployment(
     verify_worker_token(x_worker_token)
     record = database.claim_next_deployment(payload.worker_id, payload.lease_seconds)
     return to_deployment(record) if record else None
+
+
+@app.post(
+    "/internal/v1/deployments/{deployment_id}/heartbeat",
+    response_model=Deployment,
+)
+def heartbeat_deployment(
+    deployment_id: str,
+    payload: WorkerHeartbeatRequest,
+    x_worker_token: str | None = Header(default=None),
+) -> Deployment:
+    """Renew a non-expired deployment lease for its currently assigned worker."""
+    verify_worker_token(x_worker_token)
+    updated = database.heartbeat_deployment(
+        deployment_id, payload.worker_id, payload.lease_seconds
+    )
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Lease is missing, expired, or owned by another worker.",
+        )
+    return to_deployment(updated)
 
 
 @app.patch(
