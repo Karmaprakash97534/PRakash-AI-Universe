@@ -82,21 +82,26 @@ def test_worker_state_update_requires_configuration():
     created = create_deployment()
     response = client.patch(
         f"/internal/v1/deployments/{created['id']}/state",
-        json={"state": "building", "message": "Worker picked up job"},
+        json={"worker_id": "worker-a", "state": "building", "message": "Worker picked up job"},
     )
     assert response.status_code == 503
 
 
-def test_worker_can_advance_state_with_token(monkeypatch):
+def test_worker_can_finish_its_claimed_deployment(monkeypatch):
     monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
     created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 120},
+    )
     response = client.patch(
         f"/internal/v1/deployments/{created['id']}/state",
         headers={"X-Worker-Token": "test-only-secret"},
-        json={"state": "building", "message": "Worker picked up job"},
+        json={"worker_id": "worker-a", "state": "live", "message": "Deployment completed"},
     )
     assert response.status_code == 200
-    assert response.json()["state"] == "building"
+    assert response.json()["state"] == "live"
 
 
 def test_worker_cannot_skip_building_state(monkeypatch):
@@ -105,7 +110,7 @@ def test_worker_cannot_skip_building_state(monkeypatch):
     response = client.patch(
         f"/internal/v1/deployments/{created['id']}/state",
         headers={"X-Worker-Token": "test-only-secret"},
-        json={"state": "live", "message": "Pretend deployment succeeded"},
+        json={"worker_id": "worker-a", "state": "live", "message": "Pretend deployment succeeded"},
     )
     assert response.status_code == 409
 
@@ -239,7 +244,7 @@ def test_terminal_state_clears_worker_lease(monkeypatch):
     response = client.patch(
         f"/internal/v1/deployments/{created['id']}/state",
         headers={"X-Worker-Token": "test-only-secret"},
-        json={"state": "failed", "message": "Build failed safely."},
+        json={"worker_id": "worker-a", "state": "failed", "message": "Build failed safely."},
     )
     assert response.status_code == 200
     assert response.json()["claimed_by"] is None
@@ -293,3 +298,30 @@ def test_expired_claim_below_limit_is_requeued(monkeypatch):
     )
     assert response.json()["attempt_count"] == 2
     assert response.json()["claimed_by"] == "worker-b"
+
+
+def test_worker_cannot_finish_another_workers_deployment(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 120},
+    )
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-b", "state": "failed", "message": "Unauthorized update"},
+    )
+    assert response.status_code == 409
+
+
+def test_worker_cannot_mark_queued_deployment_as_building(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "state": "building", "message": "Bypass claim"},
+    )
+    assert response.status_code == 409
