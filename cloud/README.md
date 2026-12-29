@@ -61,6 +61,22 @@ Open http://127.0.0.1:8000/docs.
 Set PRAKASH_CLOUD_ADMIN_TOKEN to a long random secret before provisioning customers. Provisioning is an operator-only action; there is no public signup endpoint. Call POST /internal/v1/customers with the X-Admin-Token header and a JSON body containing the customer name. The response returns a one-time pk_live_ API key. Store it securely; only its SHA-256 hash is persisted. Customer deployment endpoints require Authorization: Bearer YOUR_API_KEY. Each customer can list and retrieve only its own deployments. Older deployment rows without a customer ID are not visible through customer APIs; back up and explicitly reconcile legacy rows before production use.
 
 
+## Isolated build policy planning (not an execution engine)
+
+The worker package includes `worker.build_policy.create_build_plan(profile, deployment_id)`. It maps detected Python, Node.js, React, Maven Java, and Gradle Java profiles to operator-maintained builder image names and returns a declarative resource/security policy. Defaults are 1 CPU, 1,024 MB RAM, 256 processes, a 600-second timeout, and a 2,048 MB workspace budget. The plan disables network access, privileged mode, Docker socket mounts, and host mounts; it requests a non-root user and read-only root filesystem.
+
+This is a policy contract only. No Docker SDK, container runtime, source checkout, registry push, or customer-code execution has been implemented. A future runner must enforce these restrictions at runtime, pin builder images by digest, provide a narrowly scoped writable workspace, validate all paths, enforce hard timeouts and cleanup, and use a separate isolated build host. Some build ecosystems need controlled dependency-network access; any exception must use an explicit egress allowlist rather than unrestricted networking.
+
+Example:
+```python
+from worker.project_detector import detect_project
+from worker.build_policy import create_build_plan
+
+profile = detect_project("/path/to/project")
+plan = create_build_plan(profile, "deployment-123")
+print(plan.to_dict())
+```
+
 ## Project manifest detection (preflight only)
 
 The worker package includes a non-executing project detector at `worker.project_detector.detect_project(path)`. It reads only bounded, allowlisted manifests and reports a suggested profile for Python, Node.js/React, Maven Java/Spring Boot, Gradle Java, or a Dockerfile. It rejects manifest symlinks that resolve outside the project directory and ignores files larger than 1 MB. It does not install dependencies, run scripts, invoke Docker, or execute customer code. The returned build command is advisory only; no Docker build engine or isolated execution sandbox is enabled yet.
