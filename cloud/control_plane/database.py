@@ -76,6 +76,16 @@ def init_db() -> None:
             )
         """)
         connection.execute("CREATE INDEX IF NOT EXISTS idx_deployment_metrics_deployment_id ON deployment_metrics(deployment_id, id)")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS workers (
+                worker_id TEXT PRIMARY KEY,
+                version TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN ('online', 'offline')),
+                last_seen_at TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_workers_last_seen ON workers(last_seen_at)")
         connection.execute("""CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
         connection.execute("""CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_type TEXT NOT NULL, actor_id TEXT, event_type TEXT NOT NULL, target_id TEXT, created_at TEXT NOT NULL)""")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_audit_events_created ON audit_events(created_at DESC)")
@@ -442,5 +452,37 @@ def fetch_customer_deployment_metrics(deployment_id: str, customer_id: str,
                  AND metrics.id > ?
                ORDER BY metrics.id ASC LIMIT ?""",
             (deployment_id, customer_id, after_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def record_worker_heartbeat(worker_id: str, version: str, seen_at: str) -> Dict[str, Any]:
+    """Register or refresh a worker's last-seen timestamp."""
+    with get_connection() as connection:
+        connection.execute(
+            """INSERT INTO workers (worker_id, version, status, last_seen_at, created_at)
+               VALUES (?, ?, 'online', ?, ?)
+               ON CONFLICT(worker_id) DO UPDATE SET
+                   version = excluded.version,
+                   status = 'online',
+                   last_seen_at = excluded.last_seen_at""",
+            (worker_id, version, seen_at, seen_at),
+        )
+        row = connection.execute(
+            "SELECT worker_id, version, status, last_seen_at, created_at FROM workers WHERE worker_id = ?",
+            (worker_id,),
+        ).fetchone()
+    return dict(row)
+
+
+def fetch_worker_statuses(stale_before: str) -> List[Dict[str, Any]]:
+    """Return workers and derive offline status from a stale heartbeat."""
+    with get_connection() as connection:
+        rows = connection.execute(
+            """SELECT worker_id, version,
+                      CASE WHEN last_seen_at < ? THEN 'offline' ELSE 'online' END AS status,
+                      last_seen_at, created_at
+               FROM workers ORDER BY worker_id""",
+            (stale_before,),
         ).fetchall()
     return [dict(row) for row in rows]
