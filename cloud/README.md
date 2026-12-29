@@ -8,6 +8,8 @@ PRakash Cloud is the planned deployment-platform module inside PRakash AI Univer
 - List deployment records and retrieve a deployment by ID.
 - Provide worker-only claim and deployment-state endpoints protected by a shared token.
 - Atomically assign the oldest queued deployment metadata record to one worker and record a lease expiry.
+- Renew a non-expired lease through a worker heartbeat endpoint.
+- Requeue expired worker claims when the next worker requests a deployment.
 - Enforce basic state transitions: queued -> building -> live/failed.
 - Run API tests through GitHub Actions.
 
@@ -35,14 +37,15 @@ Copy `.env.example` to your local environment configuration and set values throu
 - `GET /api/v1/deployments`
 - `GET /api/v1/deployments/{deployment_id}`
 - `POST /internal/v1/worker/claim` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Returns one claimed deployment or `null` when the queue is empty.
+- `POST /internal/v1/deployments/{deployment_id}/heartbeat` with `worker_id` and optional `lease_seconds` (30–900; requires `X-Worker-Token`). Only the current worker can renew a non-expired lease.
 - `PATCH /internal/v1/deployments/{deployment_id}/state` (requires `X-Worker-Token`)
 
-The internal endpoints only claim deployment metadata and record state transitions. A claim atomically changes `queued` to `building` and stores the worker ID and lease expiry. Lease expiry is currently informational: expired claims are not automatically requeued or recovered. The worker does not clone repositories, build images, or run containers. These endpoints should not be exposed to the public internet.
+The internal endpoints only claim deployment metadata and record state transitions. A claim atomically changes `queued` to `building` and stores the worker ID and lease expiry. When a worker claims a job, it should send periodic heartbeats before its lease expires. An expired claim is returned to `queued` when the next worker calls the claim endpoint, then it can be claimed again. Terminal `live` and `failed` transitions clear the worker lease. The worker does not clone repositories, build images, or run containers. These endpoints should not be exposed to the public internet.
 
 ## Security and production limitations
 - There is no customer authentication or per-user authorization yet.
 - There is no build executor yet. The claim endpoint is a minimal SQLite-backed queue primitive, not a running worker service.
-- Lease expiry/retry recovery, heartbeats, cancellation, and dead-letter handling are not implemented.
+- Lease recovery currently runs on worker claim requests; there is no independent scheduler, cancellation, retry limit, or dead-letter queue.
 - The worker token is a minimal shared-secret scaffold, not a replacement for workload identity, secret rotation, or network isolation.
 - The API does not clone repositories, build images, or run customer applications.
 - Never execute untrusted customer code on the control-plane host.
