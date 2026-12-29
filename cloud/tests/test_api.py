@@ -724,3 +724,37 @@ def test_metrics_reject_out_of_range_values_and_limit():
     assert client.get(
         f"/api/v1/deployments/{created['id']}/metrics?limit=201"
     ).status_code == 422
+
+
+def test_worker_node_heartbeat_registers_and_refreshes(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "node-health-secret")
+    response = client.post(
+        "/internal/v1/workers/heartbeat",
+        headers={"X-Worker-Token": "node-health-secret"},
+        json={"worker_id": "builder-node-1", "version": "0.1.0"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "online"
+    assert response.json()["worker_id"] == "builder-node-1"
+
+
+def test_worker_node_status_requires_worker_token(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "node-health-secret")
+    response = client.get("/internal/v1/workers")
+    assert response.status_code == 401
+
+
+def test_worker_node_status_marks_stale_worker_offline(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from control_plane import database
+
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "node-health-secret")
+    old_time = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    database.record_worker_heartbeat("stale-node", "0.1.0", old_time)
+    response = client.get(
+        "/internal/v1/workers",
+        headers={"X-Worker-Token": "node-health-secret"},
+    )
+    assert response.status_code == 200
+    node = next(item for item in response.json() if item["worker_id"] == "stale-node")
+    assert node["status"] == "offline"
