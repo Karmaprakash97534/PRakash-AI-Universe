@@ -19,7 +19,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.8.0",
+    version="0.9.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -188,6 +188,26 @@ def revoke_customer_key(
     if not database.deactivate_customer(customer_id):
         raise HTTPException(status_code=404, detail="Active customer not found.")
     return {"customer_id": customer_id, "active": False, "message": "Customer API key revoked."}
+
+
+@app.post("/internal/v1/customers/{customer_id}/rotate")
+def rotate_customer_key(
+    customer_id: str,
+    x_admin_token: str | None = Header(default=None),
+) -> dict:
+    """Rotate an active customer's API key and return the new key exactly once."""
+    verify_admin_token(x_admin_token)
+    api_key = "pk_live_" + secrets.token_urlsafe(32)
+    updated = database.rotate_customer_key(
+        customer_id, hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Active customer not found.")
+    return {
+        "customer_id": customer_id,
+        "api_key": api_key,
+        "message": "Store this API key securely. It is shown only once; the previous key is invalid.",
+    }
 
 
 @app.post(
