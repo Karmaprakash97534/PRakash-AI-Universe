@@ -3,13 +3,15 @@
 This service records deployment requests. It does not execute untrusted code
 or launch customer containers.
 """
+import hashlib
 import hmac
+import secrets
 import os
 from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
 
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import AnyHttpUrl, BaseModel, Field, field_validator
 
 from control_plane import database
@@ -17,7 +19,7 @@ from control_plane import database
 
 app = FastAPI(
     title="PRakash Cloud API",
-    version="0.7.0",
+    version="0.8.0",
     description="Control-plane API with persistent deployment metadata.",
 )
 
@@ -27,6 +29,17 @@ class DeploymentState(str, Enum):
     BUILDING = "building"
     LIVE = "live"
     FAILED = "failed"
+
+
+class CustomerProvisionRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+
+
+class CustomerProvisionResponse(BaseModel):
+    customer_id: str
+    name: str
+    api_key: str
+    message: str
 
 
 class DeploymentRequest(BaseModel):
@@ -87,6 +100,7 @@ class WorkerHeartbeatRequest(BaseModel):
 
 class Deployment(BaseModel):
     id: str
+    customer_id: str | None = None
     project_name: str
     repository_url: str
     branch: str
@@ -104,6 +118,27 @@ database.init_db()
 
 def to_deployment(row: dict) -> Deployment:
     return Deployment(**row)
+
+
+def verify_admin_token(token: str | None) -> None:
+    expected = os.getenv("PRAKASH_CLOUD_ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Customer provisioning is not configured.")
+    if token is None or not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="Invalid admin credentials.")
+
+
+def get_customer_id(authorization: str | None = Header(default=None)) -> str:
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="A customer API key is required.")
+    api_key = authorization[7:].strip()
+    if not api_key or len(api_key) > 200:
+        raise HTTPException(status_code=401, detail="Invalid customer API key.")
+    digest = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+    customer = database.find_active_customer_by_key_hash(digest)
+    if customer is None:
+        raise HTTPException(status_code=401, detail="Invalid customer API key.")
+    return customer["id"]
 
 
 def verify_worker_token(token: str | None) -> None:
@@ -125,16 +160,35 @@ def health() -> dict:
     return {"status": "ok", "service": "prakash-cloud-control-plane"}
 
 
+@app.post("/internal/v1/customers", response_model=CustomerProvisionResponse, status_code=201)
+def provision_customer(
+    payload: CustomerProvisionRequest,
+    x_admin_token: str | None = Header(default=None),
+) -> CustomerProvisionResponse:
+    verify_admin_token(x_admin_token)
+    customer_id = str(uuid4())
+    api_key = "pk_live_" + secrets.token_urlsafe(32)
+    database.create_customer(
+        customer_id, payload.name, hashlib.sha256(api_key.encode("utf-8")).hexdigest(),
+        datetime.now(timezone.utc).isoformat(),
+    )
+    return CustomerProvisionResponse(
+        customer_id=customer_id, name=payload.name, api_key=api_key,
+        message="Store this API key securely. It is shown only once.",
+    )
+
+
 @app.post(
     "/api/v1/deployments",
     response_model=Deployment,
     status_code=status.HTTP_202_ACCEPTED,
 )
-def create_deployment(payload: DeploymentRequest) -> Deployment:
+def create_deployment(payload: DeploymentRequest, customer_id: str = Depends(get_customer_id)) -> Deployment:
     deployment_id = str(uuid4())
     created_at = datetime.now(timezone.utc)
     record = {
         "id": deployment_id,
+        "customer_id": customer_id,
         "project_name": payload.project_name,
         "repository_url": str(payload.repository_url),
         "branch": payload.branch,
@@ -147,14 +201,14 @@ def create_deployment(payload: DeploymentRequest) -> Deployment:
 
 
 @app.get("/api/v1/deployments", response_model=list[Deployment])
-def list_deployments() -> list[Deployment]:
-    return [to_deployment(row) for row in database.fetch_deployments()]
+def list_deployments(customer_id: str = Depends(get_customer_id)) -> list[Deployment]:
+    return [to_deployment(row) for row in database.fetch_deployments(customer_id)]
 
 
 @app.get("/api/v1/deployments/{deployment_id}", response_model=Deployment)
-def get_deployment(deployment_id: str) -> Deployment:
+def get_deployment(deployment_id: str, customer_id: str = Depends(get_customer_id)) -> Deployment:
     record = database.fetch_deployment(deployment_id)
-    if record is None:
+    if record is None or record.get('customer_id') != customer_id:
         raise HTTPException(status_code=404, detail="Deployment not found")
     return to_deployment(record)
 
