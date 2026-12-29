@@ -31,7 +31,9 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 message TEXT NOT NULL,
                 claimed_by TEXT,
-                lease_expires_at TEXT
+                lease_expires_at TEXT,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3
             )
             """
         )
@@ -43,6 +45,10 @@ def init_db() -> None:
             connection.execute("ALTER TABLE deployments ADD COLUMN claimed_by TEXT")
         if "lease_expires_at" not in columns:
             connection.execute("ALTER TABLE deployments ADD COLUMN lease_expires_at TEXT")
+        if "attempt_count" not in columns:
+            connection.execute("ALTER TABLE deployments ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
+        if "max_attempts" not in columns:
+            connection.execute("ALTER TABLE deployments ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_deployments_created_at "
             "ON deployments(created_at DESC)"
@@ -85,6 +91,18 @@ def recover_expired_claims() -> int:
     """Return expired in-progress claims to the queue for another worker."""
     now = datetime.now(timezone.utc).isoformat()
     with get_connection() as connection:
+        connection.execute(
+            """
+            UPDATE deployments
+            SET state = 'failed',
+                message = 'Deployment stopped after reaching the maximum worker-attempt limit.',
+                claimed_by = NULL,
+                lease_expires_at = NULL
+            WHERE state = 'building' AND lease_expires_at IS NOT NULL
+              AND lease_expires_at < ? AND attempt_count >= max_attempts
+            """,
+            (now,),
+        )
         cursor = connection.execute(
             """
             UPDATE deployments
@@ -92,9 +110,8 @@ def recover_expired_claims() -> int:
                 message = 'Previous worker lease expired; deployment returned to queue.',
                 claimed_by = NULL,
                 lease_expires_at = NULL
-            WHERE state = 'building'
-              AND lease_expires_at IS NOT NULL
-              AND lease_expires_at < ?
+            WHERE state = 'building' AND lease_expires_at IS NOT NULL
+              AND lease_expires_at < ? AND attempt_count < max_attempts
             """,
             (now,),
         )
@@ -151,7 +168,8 @@ def claim_next_deployment(worker_id: str, lease_seconds: int) -> Optional[Dict[s
         cursor = connection.execute(
             """
             UPDATE deployments
-            SET state = 'building', message = ?, claimed_by = ?, lease_expires_at = ?
+            SET state = 'building', message = ?, claimed_by = ?, lease_expires_at = ?,
+                attempt_count = attempt_count + 1
             WHERE id = ? AND state = 'queued'
             """,
             (
