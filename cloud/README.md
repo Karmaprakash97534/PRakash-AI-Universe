@@ -61,6 +61,18 @@ Open http://127.0.0.1:8000/docs.
 Set PRAKASH_CLOUD_ADMIN_TOKEN to a long random secret before provisioning customers. Provisioning is an operator-only action; there is no public signup endpoint. Call POST /internal/v1/customers with the X-Admin-Token header and a JSON body containing the customer name. The response returns a one-time pk_live_ API key. Store it securely; only its SHA-256 hash is persisted. Customer deployment endpoints require Authorization: Bearer YOUR_API_KEY. Each customer can list and retrieve only its own deployments. Older deployment rows without a customer ID are not visible through customer APIs; back up and explicitly reconcile legacy rows before production use.
 
 
+## Project manifest detection (preflight only)
+
+The worker package includes a non-executing project detector at `worker.project_detector.detect_project(path)`. It reads only bounded, allowlisted manifests and reports a suggested profile for Python, Node.js/React, Maven Java/Spring Boot, Gradle Java, or a Dockerfile. It rejects manifest symlinks that resolve outside the project directory and ignores files larger than 1 MB. It does not install dependencies, run scripts, invoke Docker, or execute customer code. The returned build command is advisory only; no Docker build engine or isolated execution sandbox is enabled yet.
+
+Example from the `cloud/` directory:
+```python
+from worker.project_detector import detect_project
+
+profile = detect_project("/path/to/checked-out-project")
+print(profile)
+```
+
 ## Worker liveness agent
 The worker CLI can now run in heartbeat-only mode to keep its process status fresh without claiming deployment jobs. The control plane marks a worker offline when its last heartbeat is older than 90 seconds. Run it from `cloud/` with `PYTHONPATH=.` and the worker token configured:
 ```bash
