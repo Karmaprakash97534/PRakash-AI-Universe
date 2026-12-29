@@ -239,6 +239,16 @@ def deactivate_customer(customer_id: str) -> bool:
         return cursor.rowcount == 1
 
 
+def rotate_customer_key(customer_id: str, api_key_hash: str) -> bool:
+    """Replace the active customer's key hash; the plaintext key is never stored."""
+    with get_connection() as connection:
+        cursor = connection.execute(
+            "UPDATE customers SET api_key_hash = ? WHERE id = ? AND active = 1",
+            (api_key_hash, customer_id),
+        )
+        return cursor.rowcount == 1
+
+
 def find_active_customer_by_key_hash(api_key_hash: str) -> Optional[Dict[str, Any]]:
     with get_connection() as connection:
         row = connection.execute(
