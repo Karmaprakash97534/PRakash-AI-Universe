@@ -166,3 +166,79 @@ def test_worker_claim_validates_lease_bounds(monkeypatch):
         json={"worker_id": "worker-a", "lease_seconds": 5},
     )
     assert response.status_code == 422
+
+
+def test_worker_heartbeat_extends_owned_lease(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    claim = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 60},
+    )
+    original_expiry = claim.json()["lease_expires_at"]
+    response = client.post(
+        f"/internal/v1/deployments/{created['id']}/heartbeat",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 300},
+    )
+    assert response.status_code == 200
+    assert response.json()["lease_expires_at"] > original_expiry
+
+
+def test_worker_cannot_heartbeat_another_workers_lease(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 60},
+    )
+    response = client.post(
+        f"/internal/v1/deployments/{created['id']}/heartbeat",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-b", "lease_seconds": 60},
+    )
+    assert response.status_code == 409
+
+
+def test_expired_worker_lease_is_requeued_and_reclaimed(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 60},
+    )
+    with database.get_connection() as connection:
+        connection.execute(
+            "UPDATE deployments SET lease_expires_at = ? WHERE id = ?",
+            ("2000-01-01T00:00:00+00:00", created["id"]),
+        )
+    response = client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-b", "lease_seconds": 90},
+    )
+    assert response.status_code == 200
+    assert response.json()["id"] == created["id"]
+    assert response.json()["claimed_by"] == "worker-b"
+    assert response.json()["state"] == "building"
+
+
+def test_terminal_state_clears_worker_lease(monkeypatch):
+    monkeypatch.setenv("PRAKASH_CLOUD_WORKER_TOKEN", "test-only-secret")
+    created = create_deployment()
+    client.post(
+        "/internal/v1/worker/claim",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"worker_id": "worker-a", "lease_seconds": 60},
+    )
+    response = client.patch(
+        f"/internal/v1/deployments/{created['id']}/state",
+        headers={"X-Worker-Token": "test-only-secret"},
+        json={"state": "failed", "message": "Build failed safely."},
+    )
+    assert response.status_code == 200
+    assert response.json()["claimed_by"] is None
+    assert response.json()["lease_expires_at"] is None
