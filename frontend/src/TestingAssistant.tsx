@@ -27,11 +27,11 @@ export default function TestingAssistant() {
       'Application feature: ' + feature.trim(),
       'Testing focus: ' + testType + '.',
       'Requested output: ' + format + '.',
-      details.trim() ? 'Requirements, acceptance criteria, URL or additional context:\\n' + details.trim() : '',
+      details.trim() ? 'Requirements, acceptance criteria, URL or additional context:\n' + details.trim() : '',
       'For manual test cases use a table with Test Case ID, scenario, preconditions, steps, test data, expected result and priority. Include positive, negative and boundary scenarios where relevant.',
       'For Selenium Java automation provide maintainable Java code, Selenium WebDriver, clear locators/placeholders, waits, assertions and setup assumptions. Do not invent real application locators or claim the code was executed.',
       'For bug reports include title, environment, preconditions, reproducible steps, actual result, expected result, severity and priority. State assumptions and missing information explicitly.'
-    ].filter(Boolean).join('\\n\\n');
+    ].filter(Boolean).join('\n\n');
     setBusy(true); setError(''); setResult('Generating QA artifacts…');
     try {
       const response = await fetch('/api/chat', {
